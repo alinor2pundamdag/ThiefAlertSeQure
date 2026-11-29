@@ -154,3 +154,10 @@ A requirement is **complete** only when:
 - CI debug signing: the debug keystore path is created before cache restore so the cache action can save the first generated development key; push builds can reuse that identity. This is not a production release key.
 - Documentation corrections align charger receiver registration with the runtime foreground-service registration, and align the stated target SDK with Gradle (API 36).
 - Android 17 background-audio behavior is documented against the official platform guidance: [Android 17 background audio hardening](https://developer.android.com/develop/background-work/services/fgs/changes) and [Android 17 audio hardening details](https://developer.android.com/about/versions/17/changes/bg-audio).
+
+## Phase Two exact-head evidence refresh — 2026-11-29
+
+- Branch head confirmed as `ae1a5e9d2816e428c745f9e775bdd636ab229844` by zero-difference ref comparison; approved base comparison is 117 ahead / 0 behind.
+- Prior Android run #45308704359 passed build/unit/lint/APK checks, but API 37 instrumentation compilation failed on unresolved `assertFalse` references; current head adds the import. API 36 failed before test execution due to hosted emulator PackageManager loss and incompatible release instrumentation variant selection after retries.
+- CodeQL #45308704515 passed on the prior head. Current-head Android/CodeQL are not verified because push-triggered run listing is unavailable through the connector. No exact-head pass is claimed.
+- Source tests do not supersede platform/OEM limits in `PHASE_TWO_POWER_DETECTION.md`; physical-device acceptance remains excluded and outstanding.

@@ -67,3 +67,12 @@
 - Do not erase corrupted user data automatically.
 - Do not claim a test passed unless the exact branch head and test job passed.
 - Keep all changes on this development branch until the owner explicitly approves integration.
+
+## Phase Two current exact-head status — 2026-11-29
+
+- Verified branch head: `ae1a5e9d2816e428c745f9e775bdd636ab229844`; branch/ref comparison returned identical. Against Phase One base: 117 ahead / 0 behind.
+- Commit `ae1a5e9` adds the missing JUnit `assertFalse` import after the preceding API 37 test-compilation failure. The source correction is verified; exact-head instrumentation is not.
+- Previous Android workflow #45308704359: build/unit/lint/APK checks passed; API 37 failed test compilation; API 36 failed hosted-emulator PackageManager/release-target installation after retries. CodeQL #45308704515 passed on the prior head.
+- No combined status or PR-triggered run was returned for the current head; connector cannot list push-triggered runs. Exact-head CI remains pending, not presumed green.
+- Do not create a draft PR until exact-head build, lint, unit, API 36/API 37 instrumentation, CodeQL, final docs/diff review, and a safe integration base are verified. No merge/release/publication authorized.
+- Physical-device acceptance remains excluded and explicitly outstanding.

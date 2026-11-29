@@ -49,15 +49,14 @@ This document records the non-physical-device engineering contract for Phase Two
   - [Background foreground-service start restrictions](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start)
 
 
-## Current CI verification snapshot
+## Current CI verification snapshot (2026-11-29)
 
-- Latest branch source head at this update: `8695b51e80bc4ab4e0b1178702b50c745a3f3e4b`. It includes the A2 deadline serialization change and its deterministic queue-backlog regression test.
-- The last observed Android workflow [#45097058861](https://github.com/alinor2pundamdag/ThiefAlertSeQure/actions/runs/45097058861) checked out ancestor `08c7bf2c847658fa46a241d36f2646293afa33a3`: its build job passed JVM unit tests, navigation/static checks, Android lint, asset/configuration validation, debug and minified release APK assembly, package/version/signer checks, and artifact upload. API 36 was still running and API 37 was queued at the last inspection; this is not exact-head evidence for the current branch.
-- CodeQL [#45097058837](https://github.com/alinor2pundamdag/ThiefAlertSeQure/actions/runs/45097058837) passed on ancestor `08c7bf2c847658fa46a241d36f2646293afa33a3`; it does not verify the later A2 queue change.
-- Exact-head Android/CodeQL CI for `8695b51e80bc4ab4e0b1178702b50c745a3f3e4b` remains pending. Do not declare Phase Two non-device CI complete until the newest branch head passes build, unit, lint, API 36 and API 37 instrumentation, and CodeQL.
-- The hosted-emulator workflow explicitly opts into TCG and the ADB harness treats SettingsProvider UI tuning as optional while retaining strict InputManager readiness. Its bounded PackageManager install/grant/package-verification retry is covered by `scripts/test_android_instrumentation_runner.sh` and `scripts/test_adb_readiness_wrapper.sh`; fake-ADB/fake-Gradle tests are not emulator evidence.
-- Manifest permission declarations are unchanged relative to base `72cfad5e3f7e539a385cc09d6dd820d0de80dffa`; Phase Two added no Android permissions. Existing special-access permissions remain subject to runtime capability checks and Android policy.
-
+- GitHub branch/ref comparison confirms current head `ae1a5e9d2816e428c745f9e775bdd636ab229844` (identical ref). Against approved base `72cfad5e3f7e539a385cc09d6dd820d0de80dffa`: **117 ahead, 0 behind**.
+- Android workflow [#45308704359](https://github.com/alinor2pundamdag/ThiefAlertSeQure/actions/runs/45308704359) and CodeQL [#45308704515](https://github.com/alinor2pundamdag/ThiefAlertSeQure/actions/runs/45308704515) are prior-head evidence, not exact-head passes.
+- Prior Android build/unit/lint/APK checks passed. API 37 failed compilation with unresolved `assertFalse` at lines 176–177 of `A2DisconnectSchedulerInstrumentationTest.kt`; current commit `ae1a5e9` adds the missing JUnit import. Exact-head result remains pending.
+- API 36 failed before test execution: emulator PackageManager reported `Can't find service: package`, then Gradle could not select a release instrumentation variant for the hosted emulator's density/ABI after bounded retries. This is not a successful test and is categorized as hosted-emulator/install infrastructure.
+- Prior CodeQL Java/Kotlin and Actions jobs passed, but current-head CodeQL is unverified. The connector returned no commit status and no PR-triggered workflow run for this SHA; it cannot list push-triggered runs. Do not infer the latest push workflow is green.
+- No app behavior, permission, countdown, alarm, Bluetooth, or charger design changed in this documentation refresh.
 ## Explicitly outstanding physical-device acceptance
 
 Physical-device testing is excluded from this engineering task and remains outstanding. On the target phone, verify actual ACL delivery after process death, Doze behavior, exact-alarm access denied and revoked, notification permission denied, reboot, multi-device identity, rapid reconnect/disconnect, charger transitions, OEM battery controls, and audible alarm recovery. Record device model, Android/MagicOS version, and observed timing. Do not represent emulator CI as physical-device acceptance.
