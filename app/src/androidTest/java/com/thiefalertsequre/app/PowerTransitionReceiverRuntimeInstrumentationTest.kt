@@ -85,6 +85,10 @@ class PowerTransitionReceiverRuntimeInstrumentationTest {
 
             startMonitorService(context)
             waitForService(true)
+            assertTrue(
+                "Runtime power receiver must be registered while the foreground monitor is active, before triggering the test event",
+                ProtectionMonitorService.isPowerTransitionReceiverRegistered
+            )
 
             var restartRequestedAt = 0L
             if (missedWhileServiceStopped) {
@@ -128,7 +132,6 @@ class PowerTransitionReceiverRuntimeInstrumentationTest {
                 ProtectionMode.COUNTDOWN,
                 state.mode
             )
-            assertTrue(ProtectionMonitorService.isPowerTransitionReceiverRegistered)
             if (missedWhileServiceStopped) {
                 assertTrue(
                     "A missed event uses recovery-detection time, not an unknown original event time",
