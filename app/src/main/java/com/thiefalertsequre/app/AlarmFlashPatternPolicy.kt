@@ -9,12 +9,27 @@ object AlarmFlashPatternPolicy {
     private const val KEY_SPEED_PERCENT = "speed_percent_v2"
     private const val KEY_STRENGTH_PERCENT = "strength_percent_v1"
 
-    fun speedPercent(context: Context): Int =
-        SafePreferences.int(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE), KEY_SPEED_PERCENT, 50).coerceIn(1, 100)
+    fun speedPercent(context: Context): Int {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.contains(KEY_SPEED_PERCENT)) {
+            return SafePreferences.int(prefs, KEY_SPEED_PERCENT, 50).coerceIn(1, 100)
+        }
+        // Migrate the previous 50..200 multiplier to the new 1..100 control once.
+        val legacy = SafePreferences.int(prefs, "speed_percent", 100).coerceIn(50, 200)
+        val migrated = migrateLegacySpeedPercent(legacy)
+        prefs.edit().putInt(KEY_SPEED_PERCENT, migrated)
+            .remove("speed_percent").remove("pattern").remove("custom_on_ms").remove("custom_off_ms").commit()
+        return migrated
+    }
+
+    fun migrateLegacySpeedPercent(legacyValue: Int): Int =
+        (legacyValue.coerceIn(50, 200) / 2).coerceIn(1, 100)
 
     fun saveSpeedPercent(context: Context, value: Int): Boolean {
         require(value in 1..100)
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_SPEED_PERCENT, value).commit()
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_SPEED_PERCENT, value).remove("speed_percent").remove("pattern")
+            .remove("custom_on_ms").remove("custom_off_ms").commit()
     }
 
     fun strengthPercent(context: Context, defaultPercent: Int = 100): Int =

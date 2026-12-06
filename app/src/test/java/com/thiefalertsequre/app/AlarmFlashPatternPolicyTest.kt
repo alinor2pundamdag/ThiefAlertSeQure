@@ -15,6 +15,11 @@ class AlarmFlashPatternPolicyTest {
         }
         assertTrue(1_000.0 / (AlarmFlashPatternPolicy.delayMs(100) * 2) < 3.0)
     }
+    @Test fun legacySpeedSettingsMigrateIntoTheNewPercentageRange() {
+        assertEquals(25, AlarmFlashPatternPolicy.migrateLegacySpeedPercent(50))
+        assertEquals(50, AlarmFlashPatternPolicy.migrateLegacySpeedPercent(100))
+        assertEquals(100, AlarmFlashPatternPolicy.migrateLegacySpeedPercent(200))
+    }
     @Test fun brightnessMapsToRealTorchHardwareRange() {
         assertEquals(1, AlarmFlashPatternPolicy.torchStrengthLevel(1, 8))
         assertEquals(8, AlarmFlashPatternPolicy.torchStrengthLevel(100, 8))

@@ -24,17 +24,13 @@ internal class AlarmFlashController(
     private var cameraId: String? = null
     private var running = false
     private var torchOn = false
-    private var expectedTorchOn = false
     private var torchCallbackRegistered = false
     private var speedPercent = 50
     private var strengthPercent = 100
+    private var maximumTorchStrength = 1
+    private var strengthControlSupported = false
 
     private val torchCallback = object : CameraManager.TorchCallback() {
-        override fun onTorchModeChanged(changedCameraId: String, enabled: Boolean) {
-            // Torch callbacks are asynchronous and may arrive after a later pulse.
-            // They must never overwrite the engine's command-ordered state.
-        }
-
         override fun onTorchModeUnavailable(unavailableCameraId: String) {
             if (unavailableCameraId != cameraId || !running) return
             report("alarm_flash_output_unavailable", "Android camera service reports that the torch is unavailable; audio and haptics continue")
@@ -52,7 +48,6 @@ internal class AlarmFlashController(
             val id = cameraId ?: run { stop(); return }
             val nextOn = !torchOn
             try {
-                expectedTorchOn = nextOn
                 if (nextOn) turnTorchOn(id) else cameraManager.setTorchMode(id, false)
                 torchOn = nextOn
                 handler.postDelayed(this, AlarmFlashPatternPolicy.delayMs(speedPercent))
@@ -74,8 +69,9 @@ internal class AlarmFlashController(
         speedPercent = AlarmFlashPatternPolicy.speedPercent(context)
         val defaultPercent = AlarmFlashPatternPolicy.percentForTorchStrength(status.defaultStrength, status.maximumStrength)
         strengthPercent = AlarmFlashPatternPolicy.strengthPercent(context, defaultPercent)
+        maximumTorchStrength = status.maximumStrength
+        strengthControlSupported = status.strengthControlSupported
         return try {
-            expectedTorchOn = true
             turnTorchOn(selectedCamera)
             torchOn = true
             running = true
@@ -94,9 +90,8 @@ internal class AlarmFlashController(
     @Suppress("NewApi")
     @Suppress("NewApi")
     private fun turnTorchOn(id: String) {
-        val status = hardwareStatus(context)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && status.strengthControlSupported) {
-            val level = AlarmFlashPatternPolicy.torchStrengthLevel(strengthPercent, status.maximumStrength)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && strengthControlSupported) {
+            val level = AlarmFlashPatternPolicy.torchStrengthLevel(strengthPercent, maximumTorchStrength)
             cameraManager.turnOnTorchWithStrengthLevel(id, level)
         } else {
             cameraManager.setTorchMode(id, true)
@@ -108,8 +103,7 @@ internal class AlarmFlashController(
         handler.removeCallbacks(pulse)
         val id = cameraId
         if (id != null && torchOn) {
-            expectedTorchOn = false
-            runCatching { cameraManager.setTorchMode(id, false) }
+                runCatching { cameraManager.setTorchMode(id, false) }
                 .onFailure { report("alarm_flash_stop_failed", it.javaClass.simpleName + ": " + it.message) }
         }
         unregisterCallback()
