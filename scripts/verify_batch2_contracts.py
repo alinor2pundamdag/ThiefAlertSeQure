@@ -163,14 +163,18 @@ checks = {
         and "integritySnapshot()" in diagnostics and "verifyIntegrity(this)" in diagnostics,
     "dependency map and emergency recovery guide are available":
         "FEATURE DEPENDENCY MAP" in diagnostics and "showEmergencyRecoveryGuide" in diagnostics,
-    "front-camera photo evidence runs only after successful visible owner authentication and releases CFA torch first":
+    "front-camera evidence gates success and failure events, restores CFA and requires a resumed Activity":
         "CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this)" in dashboard
+        or "CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this@MainActivity)" in dashboard
         and "OwnerAuthenticationCoordinator.complete(this, proof)" in dashboard
-        and dashboard.index("OwnerAuthenticationCoordinator.complete(this, proof)") < dashboard.index("CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this)")
+        and dashboard.index("OwnerAuthenticationCoordinator.complete(this, proof)") < dashboard.index("CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this@MainActivity)")
+        and "CameraEvidenceCapture.captureAfterFailedAuthentication" in dashboard
+        and "CameraEvidenceCapture.capturePendingFailedAuthentication" in dashboard
         and "CameraFlashRuntime.stopBeforeCameraCapture()" in camera_capture
+        and "resumeFlashIfAlarmStillLatched" in camera_capture
         and "CameraFlashRuntime.claim(this)" in flash_controller
-        and "Lifecycle.State.STARTED" in camera_capture
-        and "LifecycleEventObserver" in camera_capture and "Lifecycle.Event.ON_STOP" in camera_capture
+        and "Lifecycle.State.RESUMED" in camera_capture
+        and "LifecycleEventObserver" in camera_capture and "Lifecycle.Event.ON_PAUSE" in camera_capture
         and "activityVisible.get()" in camera_capture,
     "successful owner authentication and biometric failures enter encrypted evidence":
         "LocalEvidenceVault.recordAsync" in (APP / "OwnerAuthenticationCoordinator.kt").read_text(encoding="utf-8")
@@ -180,14 +184,18 @@ checks = {
     "front-camera capture is explicitly owner-enabled and permission-gated":
         "Enable front-camera photo evidence?" in settings
         and "requestCameraEvidencePermission.launch(Manifest.permission.CAMERA)" in settings
-        and "CameraEvidencePolicy.shouldCapture(true, permissionGranted, true, visible)" in camera_capture,
+        and "CameraEvidencePolicy.shouldCapture(true, permissionGranted, authenticationSucceeded, visible, authenticationFailed = !authenticationSucceeded)" in camera_capture,
     "camera photo files are encrypted and integrity checked with bounded retention":
         "AES/GCM/NoPadding" in camera_vault and "AndroidKeyStore" in camera_vault
         and "sha256(plaintext) != entry.sha256" in camera_vault
         and "MAX_IMAGES = 20" in camera_policy and "RETENTION_MS = 30L" in camera_policy,
-    "front-camera photos can be viewed, exported, deleted and integrity-checked":
-        "showCameraEvidenceArchive" in settings and "exportCameraEvidence.launch" in settings
-        and "CameraEvidenceVault.delete(this, entry.id)" in settings and "CameraEvidenceVault.deleteAll(this)" in settings
+    "front-camera photos have a dedicated list/detail back stack and owner export/delete controls":
+        "showCameraEvidenceArchive" in settings
+        and "CameraEvidenceArchiveActivity" in settings
+        and "OnBackPressedCallback" in (APP / "CameraEvidenceArchiveActivity.kt").read_text(encoding="utf-8")
+        and "exportPhoto.launch" in (APP / "CameraEvidenceArchiveActivity.kt").read_text(encoding="utf-8")
+        and "CameraEvidenceVault.delete(this, entry.id)" in (APP / "CameraEvidenceArchiveActivity.kt").read_text(encoding="utf-8")
+        and "CameraEvidenceVault.deleteAll(this)" in settings
         and "CameraEvidenceVault.verifyIntegrity(this)" in settings,
     "emergency recovery guide explains camera evidence failure boundaries":
         "front-camera evidence is not saved" in diagnostics
