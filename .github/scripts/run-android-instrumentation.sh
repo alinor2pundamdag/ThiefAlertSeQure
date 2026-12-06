@@ -5,6 +5,18 @@ api_level="${ANDROID_API_LEVEL:-unknown}"
 diagnostics_dir="${RUNNER_TEMP:-/tmp}/android-diagnostics-api-${api_level}"
 mkdir -p "$diagnostics_dir"
 
+# Every ADB operation, including recovery and EXIT-trap diagnostics, must be
+# bounded. A wedged adb server/device transport must not consume the whole
+# GitHub Actions job timeout or prevent diagnostics from being uploaded.
+adb() {
+  local command_timeout="${ADB_COMMAND_TIMEOUT_SECONDS:-15}"
+  if [[ ! "$command_timeout" =~ ^[1-9][0-9]*$ ]]; then
+    echo "::error::ADB_COMMAND_TIMEOUT_SECONDS must be a positive integer." >&2
+    return 2
+  fi
+  command timeout --foreground --signal=TERM --kill-after=5s "${command_timeout}s" command adb "$@"
+}
+
 # Wait for a stable ADB transport AND Android framework services. A boot-complete
 # property alone is insufficient: PackageManager can still be unavailable, causing
 # DDMLib to fail APK installation with "Can't find service: package".
