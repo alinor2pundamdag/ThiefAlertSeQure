@@ -839,17 +839,11 @@ class MainActivity : FragmentActivity() {
         val adminComponent = ComponentName(this, ThiefAlertAdminReceiver::class.java)
         val adminActive = getSystemService(DevicePolicyManager::class.java).isAdminActive(adminComponent)
         val screenLockMessage = if (adminActive) "Automatic screen locking: ENABLED." else "Automatic screen locking: OFF; enable the device administrator in Device Hardening."
-        val fullScreenDashboardEnabled = getSharedPreferences(
-            ALARM_DISPLAY_PREFS, MODE_PRIVATE
-        ).let { SafePreferences.boolean(it, KEY_SHOW_ALARM_SCREEN_OVER_LOCKSCREEN, false) }
         val fullScreenAccessGranted = Build.VERSION.SDK_INT < 34 || notificationManager.canUseFullScreenIntent()
-        val fullScreenMessage = when {
-            !fullScreenDashboardEnabled ->
-                "Optional full-screen alarm dashboard: OFF; the standard ongoing alarm notification remains active."
-            !fullScreenAccessGranted ->
-                "Optional full-screen dashboard: ON, but Android full-screen access is not granted; the standard alarm notification remains the fallback."
-            else ->
-                "Optional full-screen alarm dashboard: ON and Android full-screen access is available."
+        val fullScreenMessage = if (fullScreenAccessGranted) {
+            "FSAA lock-screen presentation: FIXED ON. Android full-screen notification access is available."
+        } else {
+            "FSAA lock-screen presentation: FIXED ON, but Android has not granted full-screen notification access. The ongoing alarm notification remains the fallback."
         }
         val alarmChannelReady = isAlarmChannelReady(notificationManager)
         val alarmChannelMessage = if (!alarmChannelReady) {
