@@ -4,10 +4,10 @@
     android:interpolator="@android:interpolator/fast_out_slow_in">
     <scale
         android:fromXScale="1.0"
-        android:toXScale="0.94"
+        android:toXScale="0.88"
         android:fromYScale="1.0"
-        android:toYScale="0.94"
+        android:toYScale="0.88"
         android:pivotX="50%"
         android:pivotY="50%" />
-    <alpha android:fromAlpha="1.0" android:toAlpha="0.0" />
+    <alpha android:fromAlpha="1.0" android:toAlpha="0.25" />
 </set>
