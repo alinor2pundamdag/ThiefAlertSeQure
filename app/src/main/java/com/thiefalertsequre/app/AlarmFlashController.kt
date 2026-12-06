@@ -266,8 +266,10 @@ internal object CameraFlashRuntime {
         if (activeController === controller) activeController = null
     }
 
-    fun stopBeforeCameraCapture() {
+    fun stopActive() {
         val controller = synchronized(this) { activeController }
         controller?.stop()
     }
+
+    fun stopBeforeCameraCapture() = stopActive()
 }
