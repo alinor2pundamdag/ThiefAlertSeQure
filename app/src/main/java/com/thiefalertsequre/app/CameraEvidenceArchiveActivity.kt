@@ -110,11 +110,8 @@ class CameraEvidenceArchiveActivity : FragmentActivity() {
         addText(root, "ENCRYPTED EVIDENCE", 11f, palette.primary, true)
         addText(root, "Encrypted front-camera photos", 25f, palette.text, true)
         addText(root, "Select a photo to inspect it. Press Back from the photo detail to return to this list, not the Evidence settings page.", 13f, palette.muted)
-        val healthy = runCatching { CameraEvidenceVault.verifyIntegrity(this) }.getOrDefault(false)
-        if (!healthy) {
-            addText(root, "Vault integrity could not be verified. Photos are hidden until the vault is healthy.", 14f, palette.danger, true)
-            return
-        }
+        // Listing reads only the encrypted metadata index. Each JPEG is
+        // decrypted and SHA-256 verified only when its detail is opened.
         val entries = runCatching { CameraEvidenceVault.entries(this) }.getOrDefault(emptyList())
         if (entries.isEmpty()) {
             addText(root, "No encrypted front-camera photos are stored.", 14f, palette.muted)
