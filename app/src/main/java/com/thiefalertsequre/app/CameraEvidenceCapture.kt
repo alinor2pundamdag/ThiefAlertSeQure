@@ -26,7 +26,7 @@ import androidx.lifecycle.LifecycleOwner
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** One still front-camera capture, initiated only after successful owner authentication in a visible Activity. */
+/** One opt-in front-camera still after successful authentication or a reported failed authentication, only while an Activity is visibly resumed. */
 internal object CameraEvidenceCapture {
     private const val SETTINGS = "camera_evidence_settings"
     private const val KEY_ENABLED = "capture_after_owner_authentication"
@@ -230,7 +230,7 @@ internal object CameraEvidenceCapture {
             }
             if (boundedJpeg == null) {
                 jpeg.fill(0)
-                finish("camera_evidence_image_rejected", "JPEG could not be safely decoded and compressed below the 2 MiB evidence size limit")
+                finish("camera_evidence_image_rejected", "JPEG could not be safely decoded and compressed below the 5 MiB evidence size limit")
                 return@setOnImageAvailableListener
             }
             // Avoid retaining the original camera buffer after producing a
@@ -303,9 +303,20 @@ internal object CameraEvidenceCapture {
                                             addTarget(reader.surface)
                                             set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
                                             val afModes = characteristics.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
-                                            if (afModes?.contains(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE) == true) {
-                                                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                                            val selectedAfMode = when {
+                                                afModes?.contains(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE) == true ->
+                                                    CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+                                                afModes?.contains(CaptureRequest.CONTROL_AF_MODE_AUTO) == true ->
+                                                    CaptureRequest.CONTROL_AF_MODE_AUTO
+                                                afModes?.contains(CaptureRequest.CONTROL_AF_MODE_EDOF) == true ->
+                                                    CaptureRequest.CONTROL_AF_MODE_EDOF
+                                                else -> CaptureRequest.CONTROL_AF_MODE_OFF
                                             }
+                                            set(CaptureRequest.CONTROL_AF_MODE, selectedAfMode)
+                                            if (selectedAfMode == CaptureRequest.CONTROL_AF_MODE_AUTO) {
+                                                set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
+                                            }
+                                            set(CaptureRequest.CONTROL_CAPTURE_INTENT, CaptureRequest.CONTROL_CAPTURE_INTENT_STILL_CAPTURE)
                                             val aeModes = characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES)
                                             if (aeModes?.contains(CaptureRequest.CONTROL_AE_MODE_ON) == true) {
                                                 set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
@@ -369,7 +380,7 @@ internal object CameraEvidenceCapture {
         if (CameraEvidencePolicy.isValidImageSize(source.size)) return source
         // Inspect dimensions first, then decode with a power-of-two sample size.
         // This prevents a large OEM JPEG from expanding into an unbounded bitmap
-        // on a low-memory device before the final 1280x720 resize.
+        // on a low-memory device before the final 3072x2304 resize.
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
