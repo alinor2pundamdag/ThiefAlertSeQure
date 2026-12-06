@@ -53,11 +53,8 @@ internal object ConfigurationBackup {
         Definition("protection_monitor_v1", "trusted_bluetooth_alert_enabled", "boolean", false),
 
         Definition("alarm_flash_settings_v1", "enabled", "boolean", true),
-        Definition("alarm_flash_settings_v1", "pattern", "string", AlarmFlashPattern.SLOW.name,
-            AlarmFlashPattern.entries.map { it.name }.toSet()),
-        Definition("alarm_flash_settings_v1", "speed_percent", "int", 100, minimum = 50, maximum = 200),
-        Definition("alarm_flash_settings_v1", "custom_on_ms", "long", 700L, minimum = 100, maximum = 2_000),
-        Definition("alarm_flash_settings_v1", "custom_off_ms", "long", 700L, minimum = 100, maximum = 2_000),
+        Definition("alarm_flash_settings_v1", "speed_percent_v2", "int", 50, minimum = 1, maximum = 100),
+        Definition("alarm_flash_settings_v1", "strength_percent_v1", "int", 100, minimum = 1, maximum = 100),
 
         Definition("alarm_haptics_v1", "enabled", "boolean", true),
         Definition("alarm_haptics_v1", "pattern", "string", AlarmHapticPattern.PULSE.name,
@@ -128,7 +125,7 @@ internal object ConfigurationBackup {
                 put("value", value)
             })
         }
-        return JSONObject().put("schema", 1).put("settings", array)
+        return JSONObject().put("schema", 2).put("settings", array)
     }
 
     private fun readValue(prefs: SharedPreferences, definition: Definition): Any =
@@ -154,8 +151,10 @@ internal object ConfigurationBackup {
 
     private fun parse(payload: ByteArray): List<Entry> {
         val root = JSONObject(String(payload, Charsets.UTF_8))
-        require(root.getInt("schema") == 1) { "Configuration backup version is not supported." }
+        val schema = root.getInt("schema")
         val array = root.getJSONArray("settings")
+        if (schema == 1) return parseLegacyV1(array)
+        require(schema == 2) { "Configuration backup version is not supported." }
         require(array.length() == definitions.size) { "Configuration backup is incomplete or contains unexpected settings." }
         val definitionMap = definitions.associateBy { it.file to it.key }
         val seen = mutableSetOf<Pair<String, String>>()
@@ -181,6 +180,90 @@ internal object ConfigurationBackup {
                 add(Entry(definition, value))
             }
         }.also { require(it.size == definitions.size) { "Configuration backup is missing settings." } }
+    }
+
+    /**
+     * Schema 1 contained retired CFA pattern and custom timing settings.
+     * Import only the still-supported settings, migrate the old speed scale,
+     * and discard retired controls instead of reviving a second CFA policy.
+     */
+    private fun parseLegacyV1(array: JSONArray): List<Entry> {
+        val newOnlyKeys = setOf("speed_percent_v2", "strength_percent_v1")
+        val expected = definitions
+            .filterNot { it.key in newOnlyKeys }
+            .map { it.file to it.key }
+            .toSet() + setOf(
+                "alarm_flash_settings_v1" to "pattern",
+                "alarm_flash_settings_v1" to "speed_percent",
+                "alarm_flash_settings_v1" to "custom_on_ms",
+                "alarm_flash_settings_v1" to "custom_off_ms"
+            )
+        require(array.length() == expected.size) {
+            "Legacy configuration backup is incomplete or contains unexpected settings."
+        }
+
+        val definitionMap = definitions.associateBy { it.file to it.key }
+        val seen = mutableSetOf<Pair<String, String>>()
+        val values = mutableMapOf<Pair<String, String>, Any>()
+        var legacySpeed: Int? = null
+
+        for (index in 0 until array.length()) {
+            val item = array.getJSONObject(index)
+            val file = item.getString("file")
+            val key = item.getString("key")
+            val type = item.getString("type")
+            val identity = file to key
+            require(identity in expected && seen.add(identity)) {
+                "Legacy configuration backup contains an unsupported or duplicate setting."
+            }
+
+            when (identity) {
+                "alarm_flash_settings_v1" to "pattern" -> {
+                    require(type == "string")
+                    val retiredPattern = item.getString("value")
+                    require(retiredPattern.isNotBlank() && retiredPattern.length <= 32)
+                }
+                "alarm_flash_settings_v1" to "speed_percent" -> {
+                    require(type == "int")
+                    legacySpeed = item.getInt("value").also {
+                        require(it in 50..200) { "Legacy CFA speed is outside its supported range." }
+                    }
+                }
+                "alarm_flash_settings_v1" to "custom_on_ms",
+                "alarm_flash_settings_v1" to "custom_off_ms" -> {
+                    require(type == "long")
+                    require(item.getLong("value") in 100L..2_000L) {
+                        "Legacy CFA timing is outside its supported range."
+                    }
+                }
+                else -> {
+                    val definition = definitionMap[identity]
+                        ?: throw IllegalArgumentException("Legacy configuration backup contains an unsupported setting.")
+                    require(type == definition.type) { "Configuration setting type mismatch." }
+                    val value: Any = when (type) {
+                        "boolean" -> item.getBoolean("value")
+                        "int" -> item.getInt("value")
+                        "long" -> item.getLong("value")
+                        "string" -> item.getString("value")
+                        else -> throw IllegalArgumentException("Unsupported configuration value type.")
+                    }
+                    validate(definition, value)
+                    values[identity] = value
+                }
+            }
+        }
+
+        require(seen == expected) { "Legacy configuration backup is missing settings." }
+        values["alarm_flash_settings_v1" to "speed_percent_v2"] =
+            AlarmFlashPatternPolicy.migrateLegacySpeedPercent(legacySpeed ?: 100)
+        values["alarm_flash_settings_v1" to "strength_percent_v1"] = 100
+
+        return definitions.map { definition ->
+            val identity = definition.file to definition.key
+            val value = values[identity]
+                ?: throw IllegalArgumentException("Legacy configuration backup could not be migrated.")
+            Entry(definition, value)
+        }
     }
 
     private fun validate(definition: Definition, value: Any) {
@@ -216,6 +299,12 @@ internal object ConfigurationBackup {
                     "long" -> editor.putLong(entry.definition.key, entry.value as Long)
                     "string" -> editor.putString(entry.definition.key, entry.value as String)
                 }
+            }
+            if (file == "alarm_flash_settings_v1") {
+                editor.remove("pattern")
+                    .remove("speed_percent")
+                    .remove("custom_on_ms")
+                    .remove("custom_off_ms")
             }
             if (!editor.commit()) return false
         }
