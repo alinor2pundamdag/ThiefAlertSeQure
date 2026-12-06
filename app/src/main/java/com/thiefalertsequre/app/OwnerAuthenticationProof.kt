@@ -53,10 +53,6 @@ internal class OwnerAuthenticationProof private constructor(
             return deviceCredential(context)
         }
 
-        /** Called only from KeyguardDismissCallback.onDismissSucceeded after a secure lock was verified. */
-        fun fromKeyguardDismissal(context: Context): OwnerAuthenticationProof =
-            deviceCredential(context)
-
         private fun deviceCredential(context: Context): OwnerAuthenticationProof =
             OwnerAuthenticationProof(
                 SOURCE_DEVICE_CREDENTIAL,
@@ -64,23 +60,6 @@ internal class OwnerAuthenticationProof private constructor(
                 ProtectionClock.bootCount(context),
                 null
             )
-    }
-}
-
-/** One-shot, process-local handoff for a successful system Keyguard dismissal. */
-internal object OwnerAuthenticationProofHandoff {
-    private var pending: OwnerAuthenticationProof? = null
-
-    @Synchronized
-    fun publish(proof: OwnerAuthenticationProof) {
-        pending = proof
-    }
-
-    @Synchronized
-    fun consume(): OwnerAuthenticationProof? {
-        val proof = pending
-        pending = null
-        return proof
     }
 }
 
