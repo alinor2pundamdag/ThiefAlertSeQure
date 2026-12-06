@@ -109,6 +109,8 @@ object DashboardNavigation {
         }
         destination.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         activity.startActivity(destination)
+        // Explicitly apply the zoom transition to tab launches; do not rely only on theme defaults.
+        activity.overridePendingTransition(R.anim.activity_zoom_open_enter, R.anim.activity_zoom_open_exit)
     }
 
     private fun isRootDestination(activity: FragmentActivity, key: String): Boolean = when (key) {
@@ -129,7 +131,6 @@ object DashboardNavigation {
         shell.addView(createBar(activity, selectedKey) { key ->
             if (key != selectedKey || !isRootDestination(activity, key)) {
                 navigate(activity, key)
-                activity.finish()
             }
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
