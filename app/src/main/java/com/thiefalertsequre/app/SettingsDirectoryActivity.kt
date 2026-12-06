@@ -157,9 +157,12 @@ class SettingsDirectoryActivity : FragmentActivity() {
                 )
                 setTextColor(if (active) palette.onPrimary else palette.text)
                 setOnClickListener {
-                    selectedGroup = group
-                    renderTabs()
-                    renderDestinations(search.text?.toString().orEmpty())
+                    if (selectedGroup == group) return@setOnClickListener
+                    NavigationMotion.zoom(grid) {
+                        selectedGroup = group
+                        renderTabs()
+                        renderDestinations(search.text?.toString().orEmpty())
+                    }
                 }
             }
             tabs.addView(tab, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
