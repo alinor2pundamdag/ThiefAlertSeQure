@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewGroup
@@ -81,6 +83,9 @@ object ThemeStore {
    if (light) 0xFFA40019.toInt() else 0xFFFF647C.toInt()
   )
  }
+ const val APPEARANCE_FIXED = "fixed"
+ const val APPEARANCE_SYSTEM = "system"
+ private const val KEY_APPEARANCE_MODE = "appearance_mode"
  const val APPEARANCE_FIXED = "fixed"
  const val APPEARANCE_SYSTEM = "system"
  private const val KEY_APPEARANCE_MODE = "appearance_mode"
