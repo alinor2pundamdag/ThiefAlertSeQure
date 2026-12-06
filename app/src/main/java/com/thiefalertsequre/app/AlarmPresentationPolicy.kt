@@ -1,13 +1,17 @@
 package com.thiefalertsequre.app
 
 /**
- * Full-screen alarm presentation is an explicit local opt-in and remains subject
- * to Android's separate USE_FULL_SCREEN_INTENT access on API 34+.
+ * FSAA does not add a second countdown after protection has already triggered.
+ * The existing protection countdown owns the alarm trigger deadline.
  */
 object AlarmPresentationPolicy {
+    const val ALARM_START_COUNTDOWN_MS = 0L
+
     fun shouldUseFullScreenIntent(
-        ownerEnabledDashboard: Boolean,
         sdkInt: Int,
         systemAccessGranted: Boolean
-    ): Boolean = ownerEnabledDashboard && (sdkInt < 34 || systemAccessGranted)
+    ): Boolean = sdkInt < 34 || systemAccessGranted
+
+    /** Alarm outputs are due immediately once protection enters ALARM_TRIGGERED. */
+    fun remainingCountdownMs(alarmStartedAtEpochMs: Long, nowEpochMs: Long): Long = 0L
 }

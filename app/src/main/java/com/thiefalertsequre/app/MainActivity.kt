@@ -31,7 +31,9 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 class MainActivity : FragmentActivity() {
     private lateinit var status: TextView
+    private lateinit var shield: ProtectionShieldView
     private lateinit var details: TextView
+    private lateinit var setupSummary: TextView
     private lateinit var biometricButton: MaterialButton
     private lateinit var credentialButton: MaterialButton
     private lateinit var cancelButton: MaterialButton
@@ -40,6 +42,9 @@ class MainActivity : FragmentActivity() {
     private var fullScreenAccessButton: MaterialButton? = null
     private var biometricPrompt: BiometricPrompt? = null
     private var autoAuthenticationRequested = false
+    private var lastBatchThreeRefreshAt = 0L
+    private var dashboardBottomNavigation: LinearLayout? = null
+    private var dashboardPageRenderer: ((String) -> Unit)? = null
 
     private val notificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -54,6 +59,11 @@ class MainActivity : FragmentActivity() {
     private val ticker = object : Runnable {
         override fun run() {
             render()
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - lastBatchThreeRefreshAt >= 30_000L) {
+                BatchThreeUiBridge.refresh(this@MainActivity)
+                lastBatchThreeRefreshAt = now
+            }
             launchAutomaticOwnerAuthenticationIfNeeded()
             status.postDelayed(this, 1_000L)
         }
@@ -61,13 +71,33 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val introPrefs = getSharedPreferences("batch_three_intro_v1", MODE_PRIVATE)
+        val introCompleted = SafePreferences.boolean(introPrefs, "completed", false)
+        val protectionModeAtLaunch = ProtectionStore(this).read().mode
+        // Never let a cosmetic first-run sequence delay an active countdown or owner authentication.
+        if (!introCompleted && protectionModeAtLaunch == ProtectionMode.DISARMED) {
+            startActivity(Intent(this, SeismicGenesisIntroActivity::class.java))
+            finish()
+            return
+        }
+        // Enforce the optional photo-vault retention window when the owner opens the app.
+        runCatching { CameraEvidenceVault.entries(this) }
         applyAlarmWindowPolicy()
 
-        val privacyDecision = getSharedPreferences("privacy_notice_v2", MODE_PRIVATE)
-            .getString("decision", null)
-        // Require acknowledgement of this updated notice on every existing
-        // install once; it now discloses the optional alarm flashlight and its safety toggle.
-        if (privacyDecision != "acknowledged") {
+        val privacyPrefs = getSharedPreferences(PolicyAcknowledgementPolicy.PRIVACY_PREFS, MODE_PRIVATE)
+        val termsPrefs = getSharedPreferences(PolicyAcknowledgementPolicy.TERMS_PREFS, MODE_PRIVATE)
+        val privacyAcknowledged = PolicyAcknowledgementPolicy.isCurrent(
+            SafePreferences.string(privacyPrefs, "decision", null),
+            SafePreferences.int(privacyPrefs, "version", -1),
+            PolicyAcknowledgementPolicy.PRIVACY_VERSION
+        )
+        val termsAcknowledged = PolicyAcknowledgementPolicy.isCurrent(
+            SafePreferences.string(termsPrefs, "decision", null),
+            SafePreferences.int(termsPrefs, "version", -1),
+            PolicyAcknowledgementPolicy.TERMS_VERSION
+        )
+        // Acknowledgements are valid only for the exact current policy versions.
+        if (!privacyAcknowledged || !termsAcknowledged) {
             showPrivacyScreen()
             return
         }
@@ -91,7 +121,7 @@ class MainActivity : FragmentActivity() {
         }
         root.addView(icon, LinearLayout.LayoutParams(dp(84), dp(84)))
         root.addView(space(22))
-        root.addView(label("YOUR DEVICE.\nYOUR CONTROL.", 30f, getColor(R.color.tas_text), true), matchWrap())
+        root.addView(label("YOUR DEVICE.\nYOUR CONTROL.", 30f, getColor(R.color.tas_text), true).markAsPageHeading(), matchWrap())
         root.addView(space(10))
         root.addView(label("PRIVACY NOTICE & LOCAL PROTECTION", 11f, getColor(R.color.tas_primary), true), matchWrap())
         root.addView(space(18))
@@ -108,35 +138,74 @@ class MainActivity : FragmentActivity() {
         body.addView(label("Data and privacy", 18f, getColor(R.color.tas_text), true), matchWrap())
         body.addView(space(8))
         body.addView(label(
-            "The app does not require an account, analytics, advertising, or a cloud backend. Internet access is used only when you manually check for an official GitHub release and download its APK. The app does not upload protection state, event history, credentials, or other personal data. GitHub receives ordinary network request metadata, such as your request IP address, when you check for updates. Protection state, biometric-failure cooldown counters, a bounded local event history, monitor preferences, and references to audio files you select are stored locally on this device. Selected audio remains with its Android document provider; the app retains only the access grant and URI. Your PIN, pattern, password, and biometric templates are never collected or stored by this app; Android performs verification.",
+            "The app does not require an account, analytics, advertising, or a cloud backend. Internet access is used only when you manually check for an official GitHub release and download its APK. The app does not upload protection state, event history, evidence, location, credentials, photos, or other personal data. GitHub receives ordinary network request metadata, such as your request IP address, when you check for updates. Protection state, biometric-failure cooldown counters, a bounded local event history, monitor preferences, and AES-GCM encrypted local evidence metadata are stored on this device. Optional front-camera photos are stored separately in an AES-GCM encrypted local vault only after explicit owner opt-in. A still may be captured after a failed in-app BiometricPrompt match while the authentication Activity is visibly resumed, and after successful owner authentication. Incorrect device PIN/pattern/password attempts are observed through Device Admin watch-login only when Device Admin is active; Android blocks camera access while Keyguard is in control, so a failure photo is queued until the app becomes visible again. A cached location fix or one bounded current GPS/network location request (20-second timeout) is saved only after you explicitly request it and grant location permission. The metadata evidence vault can be exported or restored only through a password-protected file you choose; camera photos can be exported individually. Backup passwords are not stored. Selected audio remains with its Android document provider; the app retains only the access grant and URI. Your PIN, pattern, password, and biometric templates are never collected or stored by this app; Android performs verification.",
             14f, getColor(R.color.tas_muted), false
         ), matchWrap())
         body.addView(space(16))
         body.addView(label("System access and limitations", 18f, getColor(R.color.tas_text), true), matchWrap())
         body.addView(space(8))
         body.addView(label(
-            "The app may use boot and charger broadcasts, alarm scheduling, notifications, alarm audio, the camera flashlight's Android torch control while the alarm is active, and foreground services. The flash feature is enabled by default when compatible hardware is available, does not capture photos or video, and does not request camera permission. Flashing light may affect photosensitive users; you can disable the flash alert in Settings. Exact alarm access and notification permission are controlled by Android. Optional Device Owner mode requires separate device enrollment and can restrict device settings. No ordinary app can guarantee protection against force-stop, uninstall, physical shutdown, recovery controls, battery removal, or every manufacturer-specific power policy. Alarm delivery may be delayed when Android restricts background execution or exact alarms.",
+            "The app may use boot and charger broadcasts, alarm scheduling, notifications, alarm audio, the camera flashlight's Android torch control while the alarm is active, and foreground services. Five optional built-in alarm tones and owner-selected custom audio are stored locally. The flash feature does not request camera permission and does not capture images. Separately, you may explicitly enable optional front-camera photo evidence in Settings; CAMERA permission is requested only after that choice, and a still photo may be captured after a failed in-app BiometricPrompt match while the app is visibly resumed and after successful owner authentication. Incorrect device PIN/pattern/password attempts are reported through Device Admin watch-login when Device Admin is active; because Android blocks camera access while Keyguard owns the screen, those captures are queued until the app becomes visible. Cancelled prompts are not treated as failures. Android displays its camera privacy indicator. Photos are AES-GCM encrypted with an Android Keystore key, stored locally for up to 30 days (maximum 20 photos, 5 MiB each), and can be viewed, exported or deleted; they are never uploaded. If permission, camera hardware, or foreground access is unavailable, capture is skipped and alarm/authentication behavior is unaffected. The encrypted local evidence vault stores app-observed event metadata and only cached location snapshots or a one-shot current GPS/network location request that you explicitly initiate after granting location permission; the current request times out after 20 seconds. No background location, continuous tracking, microphone capture, or cloud evidence upload is used. You may export or restore the metadata evidence vault using a separate password-protected file encrypted with AES-GCM; camera photos are exported individually. The backup password is not stored by the app. Flashing light may affect photosensitive users; you can disable the flash alert in Settings. Exact alarm access and notification permission are controlled by Android. Optional Device Owner mode requires separate device enrollment and can restrict device settings. No ordinary app can guarantee protection against force-stop, uninstall, physical shutdown, recovery controls, battery removal, or every manufacturer-specific power policy. Alarm delivery may be delayed when Android restricts background execution or exact alarms.",
+            14f, getColor(R.color.tas_muted), false
+        ), matchWrap())
+        body.addView(space(16))
+        body.addView(label("Terms of use and platform limitations", 18f, getColor(R.color.tas_text), true), matchWrap())
+        body.addView(space(8))
+        body.addView(label(
+            "Use this app only on a device you own or are authorized to manage. The app provides local monitoring, alerts and deterrence, not a guarantee against theft, loss or compromise. Android and the device manufacturer control background execution, notifications, alarms, Bluetooth, camera/flash hardware, power-menu behavior and managed-device policy. No ordinary app can guarantee resistance to force-stop, uninstall, physical shutdown, battery removal, recovery or bootloader operations, or every OEM restriction. Device Owner / Lock Task mode requires separate authorized provisioning and can restrict device functions; keep a recovery path. Optional evidence and exported backups are your responsibility to protect. Android displays the final confirmation for official APK installation.",
             14f, getColor(R.color.tas_muted), false
         ), matchWrap())
         body.addView(space(16))
         body.addView(label("Acknowledgement", 18f, getColor(R.color.tas_text), true), matchWrap())
         body.addView(space(6))
         body.addView(label(
-            "Review this notice before continuing. Tapping the button below records that you have acknowledged the app's local data handling, alarm behavior, optional flashlight alert, and Android platform limitations. You can review this notice again later in Settings.",
+            "Review both documents before continuing. Tapping the button below records local acknowledgement of Privacy Notice version 6 and Terms version 1, including local event evidence, optional owner-requested location, optional front-camera photo evidence, password-protected backup, alarm behavior, optional flashlight alert, Android platform limitations, and your responsibility to protect exported files. You can review them again from About and Settings.",
             13f, getColor(R.color.tas_muted), false
         ), matchWrap())
         notice.addView(body)
         root.addView(notice, matchWrap())
+        root.addView(space(12))
+        root.addView(outlinedButton("Read full Privacy Policy (version ${PolicyAcknowledgementPolicy.PRIVACY_VERSION})") {
+            LegalDocumentViewer.show(
+                this, "legal/privacy_policy.txt",
+                "Privacy Policy • version ${PolicyAcknowledgementPolicy.PRIVACY_VERSION}"
+            )
+        }, matchWrap())
+        root.addView(space(8))
+        root.addView(outlinedButton("Read full Terms of Use (version ${PolicyAcknowledgementPolicy.TERMS_VERSION})") {
+            LegalDocumentViewer.show(
+                this, "legal/terms_of_use.txt",
+                "Terms of Use • version ${PolicyAcknowledgementPolicy.TERMS_VERSION}"
+            )
+        }, matchWrap())
         root.addView(space(22))
         root.addView(button("I understand & continue") {
-            getSharedPreferences("privacy_notice_v2", MODE_PRIVATE).edit()
-                .putString("decision", "acknowledged").putLong("decision_at", System.currentTimeMillis()).apply()
-            buildDashboard()
+            val acceptedAt = System.currentTimeMillis()
+            val privacySaved = getSharedPreferences(PolicyAcknowledgementPolicy.PRIVACY_PREFS, MODE_PRIVATE).edit()
+                .putString("decision", "acknowledged")
+                .putInt("version", PolicyAcknowledgementPolicy.PRIVACY_VERSION)
+                .putLong("decision_at", acceptedAt)
+                .commit()
+            val termsSaved = getSharedPreferences(PolicyAcknowledgementPolicy.TERMS_PREFS, MODE_PRIVATE).edit()
+                .putString("decision", "acknowledged")
+                .putInt("version", PolicyAcknowledgementPolicy.TERMS_VERSION)
+                .putLong("decision_at", acceptedAt)
+                .commit()
+            if (privacySaved && termsSaved) {
+                buildDashboard()
+            } else {
+                android.widget.Toast.makeText(
+                    this,
+                    "Acknowledgement could not be saved. Please try again before continuing.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
         }, matchWrap())
         root.addView(space(16))
         root.addView(label("LOCAL-FIRST • NO ACCOUNT • NO CLOUD SYNC", 10f, getColor(R.color.tas_muted), true), matchWrap())
         setContentView(scroll)
         AndroidDeviceCompatibility.applySystemBarInsets(scroll)
+        ThemeRuntime.apply(this, scroll)
     }
 
     private fun buildDashboard() {
@@ -155,7 +224,7 @@ class MainActivity : FragmentActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val brandIcon = ImageView(this).apply {
-            setImageResource(R.drawable.app_logo)
+            AppearanceStudioStore.applyIconPreview(this@MainActivity, this, ThemeStore.get(this@MainActivity))
             contentDescription = "ThiefAlertSeQure shield and alarm icon"
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
@@ -169,27 +238,38 @@ class MainActivity : FragmentActivity() {
         root.addView(brandRow, matchWrap())
         root.addView(space(8))
 
-        root.addView(label("Protection that stays\non this device.", 30f, getColor(R.color.tas_text), true), matchWrap())
+        root.addView(label("Protection that stays\non this device.", 30f, getColor(R.color.tas_text), true).markAsPageHeading(), matchWrap())
         root.addView(space(8))
         root.addView(label("LOCAL SECURITY  •  NO ACCOUNT  •  NO BACKEND", 10f, getColor(R.color.tas_muted), true), matchWrap())
-        root.addView(space(24))
 
         val statusCard = card()
         val statusContent = column()
         statusContent.setPadding(dp(20), dp(20), dp(20), dp(20))
         statusContent.addView(label("LIVE PROTECTION STATUS", 11f, getColor(R.color.tas_muted), true), matchWrap())
-        statusContent.addView(space(12))
+        statusContent.addView(space(4))
+        val shieldRow = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        shield = ProtectionShieldView(this)
+        shieldRow.addView(shield, LinearLayout.LayoutParams(dp(136), dp(136)))
+        statusContent.addView(shieldRow, matchWrap())
+        statusContent.addView(space(8))
         status = label("Checking device…", 24f, getColor(R.color.tas_text), true)
         statusContent.addView(status, matchWrap())
         statusContent.addView(space(12))
         details = label("Reading local protection state.", 14f, getColor(R.color.tas_muted), false)
         details.setLineSpacing(dp(4).toFloat(), 1f)
         statusContent.addView(details, matchWrap())
+        setupSummary = label("Checking Android setup…", 12f, getColor(R.color.tas_muted), false)
+        statusContent.addView(setupSummary, matchWrap())
         statusCard.addView(statusContent)
         root.addView(statusCard, matchWrap())
-        root.addView(space(20))
+        root.addView(space(10))
 
-        root.addView(sectionTitle("OWNER AUTHENTICATION"), matchWrap())
+        // Feature navigation is fixed at the bottom; this page no longer uses
+        // a horizontally scrolling row of anchors.
+        root.addView(space(12))
+
+        val authenticationTitle = sectionTitle("OWNER AUTHENTICATION")
+        root.addView(authenticationTitle, matchWrap())
         root.addView(space(10))
         biometricButton = button("Use fingerprint or supported strong face") { authenticateBiometric() }
         credentialButton = outlinedButton("Use device PIN, pattern or password") { authenticateDeviceCredential() }
@@ -204,7 +284,14 @@ class MainActivity : FragmentActivity() {
         root.addView(credentialButton, matchWrap())
         root.addView(space(4))
         root.addView(cancelButton, matchWrap())
+        root.addView(space(8))
+        root.addView(outlinedButton("Review authentication & tamper evidence") {
+            startActivity(Intent(this, LocalTamperHistoryActivity::class.java))
+        }, matchWrap())
         root.addView(space(24))
+        // Home ends after the live status, device summary and owner-authentication controls.
+        // Hardening and reliability controls are shown only on the dedicated Protect destination.
+        val homeContentEnd = root.childCount
 
         root.addView(sectionTitle("DEVICE HARDENING"), matchWrap())
         root.addView(space(10))
@@ -243,7 +330,7 @@ class MainActivity : FragmentActivity() {
         if (Build.VERSION.SDK_INT >= 34) {
             root.addView(space(8))
             val fullScreenRow = systemSettingRow("Allow full-screen alarm and authentication", "Full-screen intent",
-                "Android 14 (API 34)+ controls full-screen intent access separately. This access is used only when the optional full-screen dashboard is enabled in Settings. Android may deny access based on alarm/calling eligibility; the ongoing alarm notification and sound remain the fallback.") { requestFullScreenIntentAccess() }
+                "Android 14 (API 34)+ controls full-screen intent access separately. This access is used for the fixed FSAA lock-screen presentation during an active alarm. Android may deny access based on alarm/calling eligibility; the ongoing alarm notification and alarm outputs remain the fallback.") { requestFullScreenIntentAccess() }
             fullScreenAccessButton = fullScreenRow.getChildAt(0) as? MaterialButton
             root.addView(fullScreenRow, matchWrap())
         }
@@ -263,8 +350,8 @@ class MainActivity : FragmentActivity() {
         root.addView(systemSettingRow("Review app battery and background settings", "App battery and background",
             AndroidDeviceCompatibility.backgroundSettingsGuide(Build.MANUFACTURER, Build.BRAND)) { openAppSettings() }, matchWrap())
         root.addView(space(8))
-        root.addView(outlinedButton("Open sound, export and advanced settings") {
-            startActivity(Intent(this, SettingsActivity::class.java))
+        root.addView(outlinedButton("Open organized settings directory") {
+            startActivity(Intent(this, SettingsDirectoryActivity::class.java))
         }, matchWrap())
         root.addView(space(8))
         root.addView(textButton("Refresh protection status") { reconcileCharging(); render() }, matchWrap())
@@ -274,8 +361,49 @@ class MainActivity : FragmentActivity() {
             12f, getColor(R.color.tas_muted), false
         ), matchWrap())
 
-        setContentView(scroll)
-        AndroidDeviceCompatibility.applySystemBarInsets(scroll)
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(getColor(R.color.tas_background))
+        }
+        shell.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        fun showDashboardPage(protectPage: Boolean, animate: Boolean = false) {
+            val applyPage = {
+                for (index in 0 until root.childCount) {
+                    val isHomeContent = index < homeContentEnd
+                    root.getChildAt(index).visibility =
+                        if (isHomeContent == !protectPage) View.VISIBLE else View.GONE
+                }
+                scroll.scrollTo(0, 0)
+            }
+            if (animate) NavigationMotion.zoom(scroll, applyPage) else applyPage()
+        }
+        val initialPage = DashboardNavigation.mainPage(this)
+        dashboardPageRenderer = { page -> showDashboardPage(page == DashboardNavigation.PROTECT, animate = true) }
+        lateinit var bottomNavigation: LinearLayout
+        bottomNavigation = DashboardNavigation.createBar(this, initialPage) { key ->
+            when (key) {
+                DashboardNavigation.HOME, DashboardNavigation.PROTECT -> {
+                    if (DashboardNavigation.mainPage(this) != key) {
+                        DashboardNavigation.selectMainPage(this, key)
+                        showDashboardPage(key == DashboardNavigation.PROTECT, animate = true)
+                    }
+                    DashboardNavigation.updateSelection(bottomNavigation, key)
+                }
+                else -> DashboardNavigation.navigate(this, key)
+            }
+        }
+        dashboardBottomNavigation = bottomNavigation
+        shell.addView(bottomNavigation, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        showDashboardPage(initialPage == DashboardNavigation.PROTECT)
+        setContentView(shell)
+        AndroidDeviceCompatibility.applySystemBarInsets(shell)
+        ThemeRuntime.apply(this, shell)
+        dashboardBottomNavigation?.let { DashboardNavigation.updateSelection(it, DashboardNavigation.mainPage(this)) }
+        setupSummary.text = SetupStatusSnapshot.read(this).dashboardSummary()
         reconcileCharging()
         render()
         status.removeCallbacks(ticker)
@@ -290,11 +418,16 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        PermissionChangeMonitor.check(this)
         applyAlarmWindowPolicy()
         reconcileCharging()
         ManagedProtectionController.startIfConfigured(this)
         if (!::status.isInitialized) return
+        ThemeRuntime.apply(this, window.decorView)
+        dashboardBottomNavigation?.let { DashboardNavigation.updateSelection(it, DashboardNavigation.mainPage(this)) }
+        if (::setupSummary.isInitialized) setupSummary.text = SetupStatusSnapshot.read(this).dashboardSummary()
         render()
+        dashboardBottomNavigation?.let { DashboardNavigation.updateSelection(it, DashboardNavigation.mainPage(this)) }
         launchAutomaticOwnerAuthenticationIfNeeded()
         status.removeCallbacks(ticker)
         status.post(ticker)
@@ -303,6 +436,13 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        intent.getStringExtra(DashboardNavigation.EXTRA_PAGE)
+            ?.takeIf { it == DashboardNavigation.HOME || it == DashboardNavigation.PROTECT }
+            ?.let { page ->
+                DashboardNavigation.selectMainPage(this, page)
+                dashboardPageRenderer?.invoke(page)
+                dashboardBottomNavigation?.let { DashboardNavigation.updateSelection(it, page) }
+            }
         launchAutomaticOwnerAuthenticationIfNeeded()
     }
 
@@ -312,16 +452,29 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun applyAlarmWindowPolicy() {
-        val showOverLockScreen = getSharedPreferences(ALARM_DISPLAY_PREFS, MODE_PRIVATE)
-            .getBoolean(KEY_SHOW_ALARM_SCREEN_OVER_LOCKSCREEN, false)
+        // The normal app dashboard must never become the lock-screen alarm UI.
+        // The dedicated FSAA activity owns that presentation while an alarm is latched.
         if (Build.VERSION.SDK_INT >= 27) {
-            setShowWhenLocked(showOverLockScreen)
-            setTurnScreenOn(showOverLockScreen)
+            setShowWhenLocked(false)
+            setTurnScreenOn(false)
         } else {
             @Suppress("DEPRECATION")
-            val flags = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-            if (showOverLockScreen) window.addFlags(flags) else window.clearFlags(flags)
+            window.clearFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            )
+        }
+
+        // Keep the app window at maximum brightness while the alarm and owner
+        // verification are active. This is window-scoped and does not modify
+        // the device's saved brightness level or require WRITE_SETTINGS.
+        val alarmActive = ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED
+        val attributes = window.attributes
+        val targetBrightness = if (alarmActive) 1.0f
+            else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        if (attributes.screenBrightness != targetBrightness) {
+            attributes.screenBrightness = targetBrightness
+            window.attributes = attributes
         }
     }
 
@@ -368,18 +521,19 @@ class MainActivity : FragmentActivity() {
             return
         }
         autoAuthenticationRequested = true
-        val strongBiometric = BiometricManager.from(this)
-            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
-        if ((Build.VERSION.SDK_INT >= 30 && keyguard.isDeviceSecure) || strongBiometric) {
-            authenticateBiometric()
-        } else if (keyguard.isDeviceSecure) {
-            authenticateDeviceCredential()
-        } else {
-            // Do not latch the one-shot prompt guard when the owner has not yet
-            // configured a secure credential. Re-check automatically on resume.
-            autoAuthenticationRequested = false
-            details.text = "No secure device credential is configured. Set a PIN, pattern or password in Android settings to enable owner verification."
-            render()
+        val strongBiometricAvailable = keyguard.isDeviceSecure &&
+            BiometricManager.from(this)
+                .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+        when (OwnerAuthenticationPolicy.select(strongBiometricAvailable, keyguard.isDeviceSecure)) {
+            OwnerAuthenticationMethod.BIOMETRIC -> authenticateBiometric()
+            OwnerAuthenticationMethod.DEVICE_CREDENTIAL -> authenticateDeviceCredential()
+            OwnerAuthenticationMethod.UNAVAILABLE -> {
+                // Do not latch the one-shot prompt guard when the owner has not yet
+                // configured a secure credential. Re-check automatically on resume.
+                autoAuthenticationRequested = false
+                details.text = "No secure device credential is configured. Set a PIN, pattern or password in Android settings to enable owner verification."
+                render()
+            }
         }
     }
 
@@ -396,7 +550,7 @@ class MainActivity : FragmentActivity() {
                 )
                 .setPositiveButton("Open Android settings") { _, _ -> openAppSettings() }
                 .setNegativeButton("Close", null)
-                .show()
+                .showThemed(this)
             return
         }
 
@@ -412,7 +566,7 @@ class MainActivity : FragmentActivity() {
                         .onSuccess { render() }
                         .onFailure { showError("Could not disable managed policies: ${it.message}") }
                 }
-                .show()
+                .showThemed(this)
         } else {
             MaterialAlertDialogBuilder(this)
                 .setTitle("Enable managed lockdown?")
@@ -423,7 +577,7 @@ class MainActivity : FragmentActivity() {
                         .onSuccess { render() }
                         .onFailure { showError("Managed protection could not be enabled: ${it.message}") }
                 }
-                .show()
+                .showThemed(this)
         }
     }
 
@@ -432,7 +586,7 @@ class MainActivity : FragmentActivity() {
             .setTitle("Protection setup")
             .setMessage(message)
             .setPositiveButton("OK", null)
-            .show()
+            .showThemed(this)
     }
 
     private fun reconcileCharging() {
@@ -441,19 +595,25 @@ class MainActivity : FragmentActivity() {
         PowerTransitionCoordinator.initializeBaseline(this)
         val store = ProtectionStore(this)
         val current = store.read()
-        val monitorEnabled = getSharedPreferences(
-            ProtectionMonitorService.PREFS, MODE_PRIVATE
-        ).getBoolean(
+        val monitorEnabled = SafePreferences.boolean(
+            getSharedPreferences(ProtectionMonitorService.PREFS, MODE_PRIVATE),
             ProtectionMonitorService.KEY_ENABLED, ProtectionMonitorPolicy.DEFAULT_ENABLED
         )
         // Owner opt-out is authoritative for every non-triggered state. A
         // connected snapshot may arm only while monitoring is enabled.
         val state = when {
-            !monitorEnabled && current.mode != ProtectionMode.ALARM_TRIGGERED ->
-                store.update { old ->
-                    if (old.mode == ProtectionMode.ALARM_TRIGGERED) old
-                    else ProtectionState(ProtectionMode.DISARMED, 0L, System.currentTimeMillis(), 0L, -1)
+            !monitorEnabled && current.mode != ProtectionMode.ALARM_TRIGGERED -> {
+                val update = store.updatePersisted { old ->
+                    ProtectionEngine.disableMonitoring(old, System.currentTimeMillis())
                 }
+                if (!update.persisted) {
+                    LocalTamperHistory.record(
+                        this, "dashboard_monitor_opt_out_state_persist_failed",
+                        "Monitoring is disabled, but the protection state was not durably disarmed; the prior state remains authoritative"
+                    )
+                }
+                update.state
+            }
             monitorEnabled && current.mode != ProtectionMode.ALARM_TRIGGERED &&
                 ExternalPowerState.readConnected(this) == true ->
                 PowerTransitionCoordinator.confirmConnectedAndArm(this, "Connected power confirmed during app reconciliation")
@@ -482,7 +642,7 @@ class MainActivity : FragmentActivity() {
 
     private fun syncProtectionMonitor(state: ProtectionState) {
         val prefs = getSharedPreferences(ProtectionMonitorService.PREFS, MODE_PRIVATE)
-        val enabled = prefs.getBoolean(ProtectionMonitorService.KEY_ENABLED, ProtectionMonitorPolicy.DEFAULT_ENABLED)
+        val enabled = SafePreferences.boolean(prefs, ProtectionMonitorService.KEY_ENABLED, ProtectionMonitorPolicy.DEFAULT_ENABLED)
         if (ProtectionMonitorPolicy.shouldRun(enabled, state.mode)) {
             runCatching {
                 ContextCompat.startForegroundService(this, Intent(this, ProtectionMonitorService::class.java))
@@ -584,9 +744,15 @@ class MainActivity : FragmentActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val launch = outlinedButton(title, click).apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(8)
+            val statusId = when (tutorialTitle) { "Exact alarms" -> "exact"; "Full-screen intent" -> "fullscreen"; "Alarm notifications" -> "notifications"; "Secure screen lock" -> "lock"; "Battery optimization" -> "battery"; else -> null }
+            statusId?.let { id ->
+                val p = ThemeStore.get(this@MainActivity)
+                val state = SetupStatusSnapshot.read(this@MainActivity).items.firstOrNull { it.id == id }?.state
+                val accent = when (state) { SetupState.VERIFIED -> p.success; SetupState.ACTION_REQUIRED -> p.warning; SetupState.NEUTRAL, SetupState.UNSUPPORTED -> p.muted; SetupState.UNKNOWN -> p.danger; null -> p.primary }
+                strokeColor = android.content.res.ColorStateList.valueOf(accent)
+                setTextColor(accent)
             }
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
         }
         val info = MaterialButton(this).apply {
             text = "i"
@@ -600,7 +766,7 @@ class MainActivity : FragmentActivity() {
                     .setTitle(tutorialTitle + " • Android " + Build.VERSION.SDK_INT)
                     .setMessage(androidVersionGuide() + "\n\n" + tutorial)
                     .setPositiveButton("Got it", null)
-                    .show()
+                    .showThemed(this@MainActivity)
             }
         }
         row.addView(launch)
@@ -614,6 +780,20 @@ class MainActivity : FragmentActivity() {
             AndroidDeviceCompatibility.appInfoIntent(packageName),
             Intent(Settings.ACTION_SETTINGS)
         )
+    }
+
+    private fun isAlarmChannelReady(manager: NotificationManager): Boolean {
+        return if (Build.VERSION.SDK_INT >= 26) {
+            isAlarmChannelReadyApi26(manager)
+        } else {
+            true
+        }
+    }
+
+    @androidx.annotation.RequiresApi(26)
+    private fun isAlarmChannelReadyApi26(manager: NotificationManager): Boolean {
+        val channel = manager.getNotificationChannel(AlarmService.CHANNEL_ID)
+        return channel == null || channel.importance >= NotificationManager.IMPORTANCE_HIGH
     }
 
     private fun render() {
@@ -632,12 +812,13 @@ class MainActivity : FragmentActivity() {
             ProtectionMode.COUNTDOWN -> "Charger removed"
             ProtectionMode.ALARM_TRIGGERED -> "ALARM TRIGGERED"
         }
-        status.setTextColor(getColor(when (state.mode) {
-            ProtectionMode.DISARMED -> R.color.tas_text
-            ProtectionMode.ARMED -> R.color.tas_success
-            ProtectionMode.COUNTDOWN -> R.color.tas_warning
-            ProtectionMode.ALARM_TRIGGERED -> R.color.tas_danger
-        }))
+        val palette = ThemeStore.get(this)
+        status.setTextColor(when (state.mode) {
+            ProtectionMode.DISARMED -> palette.text
+            ProtectionMode.ARMED -> palette.success
+            ProtectionMode.COUNTDOWN -> palette.warning
+            ProtectionMode.ALARM_TRIGGERED -> palette.danger
+        })
 
         val stateMessage = when (state.mode) {
             ProtectionMode.DISARMED -> "Connect the charger to arm protection automatically. The built-in alarm is ready; a custom sound is optional."
@@ -660,7 +841,7 @@ class MainActivity : FragmentActivity() {
             "Precise alarm scheduling is available on this device."
         }
         val notificationManager = getSystemService(NotificationManager::class.java)
-        val notificationsAllowed = notificationManager.areNotificationsEnabled() &&
+        val notificationsAllowed = androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() &&
             (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
         val notificationMessage = if (!notificationsAllowed) {
             "Notifications are disabled; enable them for alarm presentation and recovery controls."
@@ -670,20 +851,13 @@ class MainActivity : FragmentActivity() {
         val adminComponent = ComponentName(this, ThiefAlertAdminReceiver::class.java)
         val adminActive = getSystemService(DevicePolicyManager::class.java).isAdminActive(adminComponent)
         val screenLockMessage = if (adminActive) "Automatic screen locking: ENABLED." else "Automatic screen locking: OFF; enable the device administrator in Device Hardening."
-        val fullScreenDashboardEnabled = getSharedPreferences(
-            ALARM_DISPLAY_PREFS, MODE_PRIVATE
-        ).getBoolean(KEY_SHOW_ALARM_SCREEN_OVER_LOCKSCREEN, false)
         val fullScreenAccessGranted = Build.VERSION.SDK_INT < 34 || notificationManager.canUseFullScreenIntent()
-        val fullScreenMessage = when {
-            !fullScreenDashboardEnabled ->
-                "Optional full-screen alarm dashboard: OFF; the standard ongoing alarm notification remains active."
-            !fullScreenAccessGranted ->
-                "Optional full-screen dashboard: ON, but Android full-screen access is not granted; the standard alarm notification remains the fallback."
-            else ->
-                "Optional full-screen alarm dashboard: ON and Android full-screen access is available."
+        val fullScreenMessage = if (fullScreenAccessGranted) {
+            "FSAA lock-screen presentation: FIXED ON. Android full-screen notification access is available."
+        } else {
+            "FSAA lock-screen presentation: FIXED ON, but Android has not granted full-screen notification access. The ongoing alarm notification remains the fallback."
         }
-        val alarmChannel = if (Build.VERSION.SDK_INT >= 26) notificationManager.getNotificationChannel(AlarmService.CHANNEL_ID) else null
-        val alarmChannelReady = alarmChannel == null || alarmChannel.importance >= NotificationManager.IMPORTANCE_HIGH
+        val alarmChannelReady = isAlarmChannelReady(notificationManager)
         val alarmChannelMessage = if (!alarmChannelReady) {
             "Alarm notification channel is below High importance; Android may suppress full-screen presentation. Open Alarm notification settings and set importance to High."
         } else {
@@ -698,15 +872,13 @@ class MainActivity : FragmentActivity() {
         }
         val soundMessage = "Main alarm sound: ${AlarmSoundStore.displayName(this, AlarmSoundStore.ALARM)} (custom override optional)"
         val monitorPrefs = getSharedPreferences(ProtectionMonitorService.PREFS, MODE_PRIVATE)
-        val motionAlarmEnabled = monitorPrefs.getBoolean(
-            ProtectionMonitorService.KEY_MOTION_ENABLED, ProtectionMonitorPolicy.DEFAULT_MOTION_ENABLED
-        )
+        val motionAlarmEnabled = SafePreferences.boolean(monitorPrefs, ProtectionMonitorService.KEY_MOTION_ENABLED, ProtectionMonitorPolicy.DEFAULT_MOTION_ENABLED)
         val motionMessage = if (motionAlarmEnabled) {
             "Independent motion alarm: ON; it can trigger while the charger is connected."
         } else {
             "Independent motion alarm: OFF; charger-removal-only behavior is active."
         }
-        val monitorMessage = if (monitorPrefs.getBoolean(ProtectionMonitorService.KEY_ENABLED, ProtectionMonitorPolicy.DEFAULT_ENABLED)) {
+        val monitorMessage = if (SafePreferences.boolean(monitorPrefs, ProtectionMonitorService.KEY_ENABLED, ProtectionMonitorPolicy.DEFAULT_ENABLED)) {
             "Charger protection monitor: ENABLED; keep its persistent notification visible. $motionMessage"
         } else {
             "Charger protection monitor: OFF by owner choice; automatic plug/unplug detection is unavailable until re-enabled."
@@ -714,10 +886,9 @@ class MainActivity : FragmentActivity() {
         val keyguard = getSystemService(KeyguardManager::class.java)
         val secureCredentialReady = keyguard.isDeviceSecure
         val exactAlarmReady = Build.VERSION.SDK_INT < 31 || getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
-        val monitorEnabled = monitorPrefs.getBoolean(
-            ProtectionMonitorService.KEY_ENABLED, ProtectionMonitorPolicy.DEFAULT_ENABLED
-        )
+        val monitorEnabled = SafePreferences.boolean(monitorPrefs, ProtectionMonitorService.KEY_ENABLED, ProtectionMonitorPolicy.DEFAULT_ENABLED)
         val monitorRunning = ProtectionMonitorService.isRunning
+        shield.update(state.mode, monitorEnabled && monitorRunning)
         val bootIdentityReady = ProtectionClock.bootCount(this) >= 0
         val bootIdentityMessage = if (bootIdentityReady) {
             "Boot identity: available for monotonic countdown recovery."
@@ -749,9 +920,9 @@ class MainActivity : FragmentActivity() {
         details.text = listOf(stateMessage, readinessMessage, bootIdentityMessage, batteryOptimizationMessage, soundMessage, monitorMessage, attemptMessage, exactAlarmMessage, notificationMessage, screenLockMessage, fullScreenMessage, alarmChannelMessage, ownerMessage).filter { it.isNotBlank() }.joinToString("\n\n")
 
         val alarmActive = state.mode == ProtectionMode.ALARM_TRIGGERED
-        val biometricAvailable = BiometricManager.from(this)
-            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
         val credentialAvailable = getSystemService(KeyguardManager::class.java).isDeviceSecure
+        val biometricAvailable = credentialAvailable && BiometricManager.from(this)
+            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
         biometricButton.isEnabled = alarmActive && biometricAvailable && !coolingDown
         credentialButton.isEnabled = alarmActive && credentialAvailable
         cancelButton.isEnabled = biometricPrompt != null
@@ -780,11 +951,7 @@ class MainActivity : FragmentActivity() {
         }
         val manager = BiometricManager.from(this)
         val keyguard = getSystemService(KeyguardManager::class.java)
-        val allowedAuthenticators = if (Build.VERSION.SDK_INT >= 30 && keyguard.isDeviceSecure) {
-            BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        } else {
-            BiometricManager.Authenticators.BIOMETRIC_STRONG
-        }
+        val allowedAuthenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG
         if (manager.canAuthenticate(allowedAuthenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
             if (keyguard.isDeviceSecure) authenticateDeviceCredential()
             else {
@@ -794,11 +961,31 @@ class MainActivity : FragmentActivity() {
             return
         }
 
+        val preparedAuthentication = runCatching { OwnerAuthenticationCrypto.createCryptoObject() }.getOrElse {
+            if (keyguard.isDeviceSecure) authenticateDeviceCredential()
+            else {
+                autoAuthenticationRequested = false
+                details.text = "Secure biometric verification is unavailable. The alarm remains active."
+                render()
+            }
+            return
+        }
+
         val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this),
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     biometricPrompt = null
-                    completeOwnerAuthentication()
+                    val proof = OwnerAuthenticationCrypto.consume(result, preparedAuthentication)
+                    val verifiedBiometricProof = proof?.let {
+                        OwnerAuthenticationProof.fromBiometricKeystoreProof(this@MainActivity, it)
+                    }
+                    if (verifiedBiometricProof != null) {
+                        completeOwnerAuthentication(verifiedBiometricProof)
+                    } else {
+                        autoAuthenticationRequested = false
+                        details.text = "Android authentication did not complete the protected Keystore operation. The alarm remains active."
+                        render()
+                    }
                 }
 
                 override fun onAuthenticationFailed() {
@@ -806,15 +993,29 @@ class MainActivity : FragmentActivity() {
                     val failedElapsed = ProtectionClock.elapsedRealtime()
                     val failedBoot = ProtectionClock.bootCount(this@MainActivity)
                     val next = store.recordAuthenticationFailure(failedAt, failedElapsed, failedBoot)
-                    if (AuthenticationThrottle.remainingMs(next, failedAt, failedElapsed, failedBoot) > 0L) {
+                    LocalEvidenceVault.recordAsync(
+                        this@MainActivity,
+                        "owner_biometric_failed",
+                        "failedAttempts=${next.failedAttempts}; cooldownActive=${AuthenticationThrottle.remainingMs(next, failedAt, failedElapsed, failedBoot) > 0L}"
+                    )
+                    val cooldownActive = AuthenticationThrottle.remainingMs(next, failedAt, failedElapsed, failedBoot) > 0L
+                    if (cooldownActive) {
                         biometricPrompt?.cancelAuthentication()
                         biometricPrompt = null
-                        details.text = "Five consecutive biometric failures. Use your device PIN, pattern or password."
-                        if (getSystemService(KeyguardManager::class.java).isDeviceSecure) authenticateDeviceCredential()
+                        details.text = "Five consecutive biometric failures. Saving optional failure evidence before device-credential recovery."
+                        CameraEvidenceCapture.captureAfterFailedAuthentication(this@MainActivity, "biometric") {
+                            if (getSystemService(KeyguardManager::class.java).isDeviceSecure) authenticateDeviceCredential()
+                            else {
+                                autoAuthenticationRequested = false
+                                details.text = "Biometric cooldown active. Set a secure device PIN, pattern or password to recover owner access."
+                                render()
+                            }
+                        }
                     } else {
                         details.text = "Biometric not recognized. Failed attempts: ${next.failedAttempts}/5."
+                        render()
+                        CameraEvidenceCapture.captureAfterFailedAuthentication(this@MainActivity, "biometric")
                     }
-                    render()
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
@@ -859,12 +1060,12 @@ class MainActivity : FragmentActivity() {
         biometricPrompt = prompt
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle("Verify ThiefAlertSeQure owner")
-            .setSubtitle("Authenticate with your device biometric or screen-lock credential")
+            .setSubtitle("Use your enrolled fingerprint or supported strong biometric")
             .setAllowedAuthenticators(allowedAuthenticators)
-        if ((allowedAuthenticators and BiometricManager.Authenticators.DEVICE_CREDENTIAL) == 0) {
-            promptInfo.setNegativeButtonText(if (keyguard.isDeviceSecure) "Use device PIN or password" else "Cancel")
-        }
-        prompt.authenticate(promptInfo.build())
+            .setNegativeButtonText(
+                if (keyguard.isDeviceSecure) "Use device PIN, pattern or password" else "Cancel"
+            )
+        prompt.authenticate(promptInfo.build(), preparedAuthentication.cryptoObject)
         render()
     }
 
@@ -891,13 +1092,25 @@ class MainActivity : FragmentActivity() {
             details.text = "Android could not open device credential verification."
             return
         }
-        startActivityForResult(credentialIntent, REQUEST_DEVICE_CREDENTIAL)
+        try {
+            startActivityForResult(credentialIntent, REQUEST_DEVICE_CREDENTIAL)
+        } catch (error: Exception) {
+            autoAuthenticationRequested = false
+            details.text = "Android could not launch device credential verification. The alarm remains active. Open Android screen-lock settings and try owner verification again."
+            LocalTamperHistory.record(
+                this, "device_credential_launch_failed",
+                error.javaClass.simpleName + ": " + error.message
+            )
+            render()
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_DEVICE_CREDENTIAL) {
-            if (resultCode == RESULT_OK) completeOwnerAuthentication()
+            if (resultCode == RESULT_OK) {
+                OwnerAuthenticationProof.fromKeyguardResult(this, resultCode)?.let(::completeOwnerAuthentication)
+            }
             else {
                 autoAuthenticationRequested = false
                 details.text = "Device authentication dismissed or unsuccessful. The alarm remains active; owner verification will be presented again."
@@ -906,14 +1119,38 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun completeOwnerAuthentication() {
-        val next = OwnerAuthenticationCoordinator.complete(this, "in_app_authentication")
+    private fun completeOwnerAuthentication(proof: OwnerAuthenticationProof) {
+        val next = OwnerAuthenticationCoordinator.complete(this, proof)
         if (next != null) {
             autoAuthenticationRequested = false
+            // Successful owner verification ends the temporary max-brightness
+            // override and restores Android's normal per-device brightness.
+            applyAlarmWindowPolicy()
             details.text = if (next.mode == ProtectionMode.ARMED) {
                 "Owner authenticated. Alarm stopped. Protection re-armed because the charger is connected."
             } else {
                 "Owner authenticated. Alarm stopped. Protection remains disarmed until the charger is reconnected."
+            }
+            if (CameraEvidenceCapture.isEnabled(this) &&
+                checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            ) {
+                details.append(" Front-camera evidence capture is starting.")
+            }
+            // Preserve the owner-authentication flow. A queued failed device
+            // credential photo is attempted after the Activity is visible and
+            // owner authentication has completed; it never delays or bypasses proof.
+            val captureSuccessfulEvidence: () -> Unit = {
+                runCatching { CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this@MainActivity) }
+                    .onFailure {
+                        LocalEvidenceVault.recordAsync(this@MainActivity, "camera_evidence_capture_failed", "Optional camera evidence failed safely: ${it.javaClass.simpleName}")
+                        LocalTamperHistory.record(this@MainActivity, "camera_evidence_capture_failed", "Optional camera evidence failed safely: ${it.javaClass.simpleName}")
+                    }
+                Unit
+            }
+            if (CameraEvidenceCapture.hasPendingFailedAuthentication(this)) {
+                CameraEvidenceCapture.capturePendingFailedAuthentication(this, captureSuccessfulEvidence)
+            } else {
+                captureSuccessfulEvidence()
             }
         } else {
             syncProtectionMonitor(ProtectionStore(this).read())
@@ -924,6 +1161,7 @@ class MainActivity : FragmentActivity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun matchWrap() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
     private fun space(height: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(height)) }
+    private fun horizontalSpace(width: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(width), 1) }
 
     private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
@@ -971,7 +1209,7 @@ class MainActivity : FragmentActivity() {
         text = value
         isAllCaps = false
         cornerRadius = dp(14)
-        minHeight = dp(46)
+        minHeight = dp(48)
         backgroundTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.tas_surface_variant))
         setTextColor(getColor(R.color.tas_text))
         setOnClickListener { action() }
