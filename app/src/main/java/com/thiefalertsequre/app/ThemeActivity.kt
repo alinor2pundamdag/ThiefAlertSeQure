@@ -16,17 +16,19 @@ import com.google.android.material.card.MaterialCardView
 class ThemeActivity : FragmentActivity() {
     private var previewId = ThemeStore.DEFAULT_ID
     private var mode = "Dark"
+    private var appearanceMode = ThemeStore.APPEARANCE_FIXED
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         previewId = ThemeStore.selected(this)
-        mode = ThemeStore.get(this, previewId).mode
+        appearanceMode = ThemeStore.appearanceMode(this)
+        mode = ThemeStore.get(this, previewId, appearanceMode).mode
         render()
     }
 
     override fun onResume() {
         super.onResume()
-        ThemeRuntime.apply(this, window.decorView, previewId)
+        ThemeRuntime.apply(this, window.decorView, previewId, appearanceMode = appearanceMode)
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
@@ -75,7 +77,7 @@ class ThemeActivity : FragmentActivity() {
     }
 
     private fun render() {
-        val p = ThemeStore.get(this, previewId)
+        val p = ThemeStore.get(this, previewId, appearanceMode)
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             contentDescription = "Theme preview and selection"
@@ -102,8 +104,8 @@ class ThemeActivity : FragmentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        listOf("Dark", "Light").forEach { filter ->
-            val selected = mode == filter
+        listOf("Dark", "Light", "System Auto").forEach { filter ->
+            val selected = if (filter == "System Auto") appearanceMode == ThemeStore.APPEARANCE_SYSTEM else appearanceMode == ThemeStore.APPEARANCE_FIXED && mode == filter
             filters.addView(MaterialButton(this).apply {
                 text = filter
                 isAllCaps = false
@@ -114,9 +116,15 @@ class ThemeActivity : FragmentActivity() {
                 strokeColor = ColorStateList.valueOf(p.variant)
                 contentDescription = filter + " themes" + if (selected) ", selected" else ""
                 setOnClickListener {
-                    mode = filter
-                    if (ThemeStore.get(this@ThemeActivity, previewId).mode != mode) {
-                        previewId = ThemeStore.all.first { it.mode == mode }.id
+                    if (filter == "System Auto") {
+                        appearanceMode = ThemeStore.APPEARANCE_SYSTEM
+                        mode = ThemeStore.get(this@ThemeActivity, previewId, appearanceMode).mode
+                    } else {
+                        appearanceMode = ThemeStore.APPEARANCE_FIXED
+                        mode = filter
+                        if (ThemeStore.get(this@ThemeActivity, previewId, appearanceMode).mode != mode) {
+                            previewId = ThemeStore.all.first { it.mode == mode }.id
+                        }
                     }
                     render()
                 }
@@ -177,7 +185,7 @@ class ThemeActivity : FragmentActivity() {
             12f, p.muted
         ), params(10))
 
-        ThemeStore.all.filter { it.mode == mode }.forEach { theme ->
+        ThemeStore.all.filter { appearanceMode == ThemeStore.APPEARANCE_SYSTEM || it.mode == mode }.forEach { theme ->
             root.addView(MaterialButton(this).apply {
                 text = (if (previewId == theme.id) "✓  " else "") + theme.name
                 isAllCaps = false
@@ -195,7 +203,7 @@ class ThemeActivity : FragmentActivity() {
             isAllCaps = false
             minHeight = dp(52)
             setOnClickListener {
-                if (ThemeStore.save(this@ThemeActivity, previewId)) {
+                if (ThemeStore.save(this@ThemeActivity, previewId, appearanceMode)) {
                     setResult(RESULT_OK)
                     finish()
                 }
@@ -211,6 +219,6 @@ class ThemeActivity : FragmentActivity() {
         val navigationShell = DashboardNavigation.wrap(this, scroll, DashboardNavigation.SETTINGS)
         setContentView(navigationShell)
         AndroidDeviceCompatibility.applySystemBarInsets(navigationShell)
-        ThemeRuntime.apply(this, navigationShell, previewId)
+        ThemeRuntime.apply(this, navigationShell, previewId, appearanceMode = appearanceMode)
     }
 }
