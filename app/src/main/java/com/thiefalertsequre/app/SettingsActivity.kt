@@ -649,6 +649,10 @@ class SettingsActivity : FragmentActivity() {
         root.addView(action("Open protected history and integrity details") {
             startActivity(Intent(this, LocalTamperHistoryActivity::class.java))
         })
+        val backupHeading = text("BACKUP & RESTORE", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_BACKUP] = backupHeading
+        root.addView(backupHeading)
+        root.addView(space(6))
         root.addView(action("Export encrypted evidence backup") {
             exportEvidenceBackup.launch("ThiefAlertSeQure-evidence-backup.tasbackup")
         })
@@ -661,9 +665,7 @@ class SettingsActivity : FragmentActivity() {
                 .showThemed(this)
         })
         root.addView(space(14))
-        val backupHeading = text("ENCRYPTED CONFIGURATION BACKUP", 11f, R.color.tas_primary, true)
-        sectionAnchors[SECTION_BACKUP] = backupHeading
-        root.addView(backupHeading)
+        root.addView(text("ENCRYPTED CONFIGURATION BACKUP", 11f, R.color.tas_primary, true))
         root.addView(space(6))
         root.addView(text(
             "Backs up allowlisted owner settings with password-derived AES-GCM encryption. It excludes authentication secrets, protection/alarm state, Device Owner policies, permission grants, Bluetooth identities, custom audio URI grants and the secondary-audio toggle, and the separate evidence vault.",

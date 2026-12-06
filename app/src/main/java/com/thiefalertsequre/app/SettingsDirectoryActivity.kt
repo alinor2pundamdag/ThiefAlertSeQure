@@ -55,6 +55,11 @@ class SettingsDirectoryActivity : FragmentActivity() {
         render()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::tabs.isInitialized) ThemeRuntime.apply(this, window.decorView)
+    }
+
     private fun render() {
         val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -72,7 +77,7 @@ class SettingsDirectoryActivity : FragmentActivity() {
             textSize = 28f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(getColor(R.color.tas_text))
-        })
+        }.markAsPageHeading())
         shell.addView(TextView(this).apply {
             text = "Each category opens its own focused screen."
             textSize = 13f

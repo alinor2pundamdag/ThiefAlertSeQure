@@ -206,6 +206,35 @@ if "fun deviceRevision(" not in registry or "TrustedBluetoothRegistry.deviceRevi
 if "TrustedBluetoothRegistry.revision(prefs)" not in service:
     errors.append("A2 disconnect timers must retain global monitor-reset invalidation")
 
+directory_activity = (APP / "SettingsDirectoryActivity.kt").read_text(encoding="utf-8")
+for required in (
+    'addNavigationItem("Home")', 'addNavigationItem("Protect")',
+    'addNavigationItem("Devices")', 'addNavigationItem("Records")',
+    'addNavigationItem("Settings")'
+):
+    if required not in main_activity:
+        errors.append("MainActivity missing fixed primary navigation destination: " + required)
+for required in (
+    "Search settings", 'listOf("Protection", "Device", "Privacy")',
+    "SettingsActivity.EXTRA_SECTION", "renderDestinations", "markAsPageHeading()",
+    "AndroidDeviceCompatibility.applySystemBarInsets", "override fun onResume()"
+):
+    if required not in directory_activity:
+        errors.append("SettingsDirectoryActivity missing navigation/accessibility/lifecycle contract: " + required)
+for section in (
+    "SECTION_DEVICES", "SECTION_BACKGROUND", "SECTION_ALARM_DISPLAY",
+    "SECTION_FLASH", "SECTION_SYSTEM", "SECTION_SOUNDS", "SECTION_HAPTICS",
+    "SECTION_MONITOR", "SECTION_HISTORY", "SECTION_EVIDENCE",
+    "SECTION_BACKUP", "SECTION_LOCATION", "SECTION_BYPASS",
+    "SECTION_UPDATES", "SECTION_PRIVACY"
+):
+    if "sectionAnchors[" + section + "]" not in settings_activity:
+        errors.append("SettingsActivity missing dedicated screen anchor: " + section)
+if "root.removeAllViews()" not in settings_activity or "selectedContent.forEach { root.addView(it) }" not in settings_activity:
+    errors.append("SettingsActivity must isolate selected settings content instead of scrolling to anchors")
+if "navigationScroll" in main_activity:
+    errors.append("MainActivity must not retain horizontally scrolling dashboard navigation")
+
 if errors:
     print("\n".join("ERROR: " + item for item in errors))
     sys.exit(1)
