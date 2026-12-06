@@ -385,8 +385,10 @@ class MainActivity : FragmentActivity() {
         bottomNavigation = DashboardNavigation.createBar(this, initialPage) { key ->
             when (key) {
                 DashboardNavigation.HOME, DashboardNavigation.PROTECT -> {
-                    DashboardNavigation.selectMainPage(this, key)
-                    showDashboardPage(key == DashboardNavigation.PROTECT, animate = true)
+                    if (DashboardNavigation.mainPage(this) != key) {
+                        DashboardNavigation.selectMainPage(this, key)
+                        showDashboardPage(key == DashboardNavigation.PROTECT, animate = true)
+                    }
                     DashboardNavigation.updateSelection(bottomNavigation, key)
                 }
                 else -> DashboardNavigation.navigate(this, key)
