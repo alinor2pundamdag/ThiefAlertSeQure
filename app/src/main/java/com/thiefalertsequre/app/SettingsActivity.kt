@@ -1485,6 +1485,7 @@ class SettingsActivity : FragmentActivity() {
         val valueLabel = text("$title: $currentValue%", 14f, R.color.tas_text, true)
         root.addView(valueLabel, matchWrap())
         val seekBar = SeekBar(this).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             max = 99
             progress = currentValue.coerceIn(1, 100) - 1
             contentDescription = "$title percentage, 1 to 100"
@@ -1504,6 +1505,7 @@ class SettingsActivity : FragmentActivity() {
         }
         root.addView(seekBar, matchWrap())
         val range = LinearLayout(this).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             orientation = LinearLayout.HORIZONTAL
             addView(text("1%", 11f, R.color.tas_muted), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(text("100%", 11f, R.color.tas_muted).apply { gravity = android.view.Gravity.END })
