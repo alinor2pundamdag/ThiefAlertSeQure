@@ -39,6 +39,7 @@ internal class AlarmFlashController(
     private val cameraManager = context.getSystemService(CameraManager::class.java)
     private var cameraId: String? = null
     private var running = false
+    private var startGeneration = 0L
     private var torchOn = false
     private var torchCallbackRegistered = false
     private var speedPercent = 50
@@ -52,6 +53,7 @@ internal class AlarmFlashController(
                 if (unavailableCameraId != cameraId || !running) return
                 report("alarm_flash_output_unavailable", "Android camera service reports that the torch is unavailable; audio and haptics continue")
                 running = false
+                startGeneration++
                 pulseHandler?.removeCallbacks(pulse)
                 torchOn = false
                 cameraId = null
@@ -83,13 +85,23 @@ internal class AlarmFlashController(
     private val startLock = Any()
 
     fun start(): Boolean = synchronized(startLock) {
-        if (synchronized(torchLock) { running }) return@synchronized true
+        val generation = synchronized(torchLock) {
+            if (running) return@synchronized true
+            startGeneration
+        }
         val status = hardwareStatus(context)
         val selectedCamera = findFlashCameraId() ?: run {
             report("alarm_flash_unavailable", status.detail)
             return@synchronized false
         }
-        synchronized(torchLock) { cameraId = selectedCamera }
+        val mayClaim = synchronized(torchLock) {
+            if (startGeneration != generation) false
+            else {
+                cameraId = selectedCamera
+                true
+            }
+        }
+        if (!mayClaim) return@synchronized false
         // Claim outside torchLock: the previous owner's stop() also needs its
         // own torchLock, so holding ours here could deadlock two concurrent starts.
         if (!CameraFlashRuntime.claim(this)) {
@@ -100,7 +112,7 @@ internal class AlarmFlashController(
         synchronized(torchLock) {
             // A concurrent stop may have cancelled this start while ownership
             // was being transferred. Do not switch the LED back on afterward.
-            if (cameraId != selectedCamera) {
+            if (startGeneration != generation || cameraId != selectedCamera) {
                 CameraFlashRuntime.release(this)
                 return@synchronized false
             }
@@ -139,6 +151,7 @@ internal class AlarmFlashController(
 
     fun stop() {
         synchronized(torchLock) {
+            startGeneration++
             running = false
             pulseHandler?.removeCallbacks(pulse)
             val id = cameraId
