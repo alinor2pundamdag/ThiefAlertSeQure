@@ -111,8 +111,11 @@ internal class AlarmFlashController(
         synchronized(torchLock) {
             // A concurrent stop may have cancelled this start while ownership
             // was being transferred. Do not switch the LED back on afterward.
-            if (startGeneration != generation || cameraId != selectedCamera) {
-                CameraFlashRuntime.release(this)
+            if (startGeneration != generation || cameraId != selectedCamera ||
+                !CameraFlashRuntime.isOwner(this)
+            ) {
+                if (CameraFlashRuntime.isOwner(this)) CameraFlashRuntime.release(this)
+                if (cameraId == selectedCamera) cameraId = null
                 return@synchronized false
             }
             speedPercent = AlarmFlashPatternPolicy.speedPercent(context)
@@ -254,6 +257,9 @@ internal object CameraFlashRuntime {
         // previous owner was stopping. Never let a superseded owner turn on torch.
         return synchronized(this) { activeController === controller }
     }
+
+    @Synchronized
+    fun isOwner(controller: AlarmFlashController): Boolean = activeController === controller
 
     @Synchronized
     fun release(controller: AlarmFlashController) {
