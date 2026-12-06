@@ -80,38 +80,50 @@ internal class AlarmFlashController(
         }
     }
 
-    fun start(): Boolean = synchronized(torchLock) {
-        if (running) return@synchronized true
+    private val startLock = Any()
+
+    fun start(): Boolean = synchronized(startLock) {
+        if (synchronized(torchLock) { running }) return@synchronized true
         val status = hardwareStatus(context)
         val selectedCamera = findFlashCameraId() ?: run {
             report("alarm_flash_unavailable", status.detail)
             return@synchronized false
         }
-        cameraId = selectedCamera
+        synchronized(torchLock) { cameraId = selectedCamera }
+        // Claim outside torchLock: the previous owner's stop() also needs its
+        // own torchLock, so holding ours here could deadlock two concurrent starts.
         if (!CameraFlashRuntime.claim(this)) {
-            cameraId = null
-            report("alarm_flash_owner_busy", "Another in-app CFA/torch operation currently owns the flash unit")
+            synchronized(torchLock) { if (cameraId == selectedCamera) cameraId = null }
+            report("alarm_flash_owner_busy", "Another in-app CFA/torch operation acquired the flash unit first")
             return@synchronized false
         }
-        speedPercent = AlarmFlashPatternPolicy.speedPercent(context)
-        val defaultPercent = AlarmFlashPatternPolicy.percentForTorchStrength(status.defaultStrength, status.maximumStrength)
-        strengthPercent = AlarmFlashPatternPolicy.strengthPercent(context, defaultPercent)
-        maximumTorchStrength = status.maximumStrength
-        strengthControlSupported = status.strengthControlSupported
-        try {
-            val callbackHandler = ensurePulseHandler()
-            turnTorchOn(selectedCamera)
-            torchOn = true
-            running = true
-            cameraManager.registerTorchCallback(torchCallback, callbackHandler)
-            torchCallbackRegistered = true
-            callbackHandler.postDelayed(pulse, AlarmFlashPatternPolicy.delayMs(speedPercent))
-            report("alarm_flash_started", "CFA active; speed=" + speedPercent + "%; requested-brightness=" + strengthPercent + "%; strength-control=" + status.strengthControlSupported)
-            true
-        } catch (error: Exception) {
-            report("alarm_flash_start_failed", error.javaClass.simpleName + ": " + error.message)
-            stop()
-            false
+        synchronized(torchLock) {
+            // A concurrent stop may have cancelled this start while ownership
+            // was being transferred. Do not switch the LED back on afterward.
+            if (cameraId != selectedCamera) {
+                CameraFlashRuntime.release(this)
+                return@synchronized false
+            }
+            speedPercent = AlarmFlashPatternPolicy.speedPercent(context)
+            val defaultPercent = AlarmFlashPatternPolicy.percentForTorchStrength(status.defaultStrength, status.maximumStrength)
+            strengthPercent = AlarmFlashPatternPolicy.strengthPercent(context, defaultPercent)
+            maximumTorchStrength = status.maximumStrength
+            strengthControlSupported = status.strengthControlSupported
+            try {
+                val callbackHandler = ensurePulseHandler()
+                turnTorchOn(selectedCamera)
+                torchOn = true
+                running = true
+                cameraManager.registerTorchCallback(torchCallback, callbackHandler)
+                torchCallbackRegistered = true
+                callbackHandler.postDelayed(pulse, AlarmFlashPatternPolicy.delayMs(speedPercent))
+                report("alarm_flash_started", "CFA active; speed=" + speedPercent + "%; requested-brightness=" + strengthPercent + "%; strength-control=" + status.strengthControlSupported)
+                true
+            } catch (error: Exception) {
+                report("alarm_flash_start_failed", error.javaClass.simpleName + ": " + error.message)
+                stop()
+                false
+            }
         }
     }
 
