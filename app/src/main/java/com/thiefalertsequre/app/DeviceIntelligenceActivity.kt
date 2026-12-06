@@ -462,7 +462,8 @@ class DeviceIntelligenceActivity : FragmentActivity() {
 
 
     private fun selectSection(section: String) {
-        if (section !in sectionPages || section == selectedSection) return
+        if (section !in sectionPages) return
+        if (section == selectedSection && sectionPages[section]?.visibility == View.VISIBLE) return
         val host = sectionPageHost
         if (host != null && host.isLaidOut) {
             NavigationMotion.zoom(host) { applySectionSelection(section) }
