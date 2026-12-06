@@ -2,6 +2,8 @@ package com.thiefalertsequre.app
 import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewGroup
@@ -79,10 +81,40 @@ object ThemeStore {
    if (light) 0xFFA40019.toInt() else 0xFFFF647C.toInt()
   )
  }
+ const val APPEARANCE_FIXED = "fixed"
+ const val APPEARANCE_SYSTEM = "system"
+ private const val KEY_APPEARANCE_MODE = "appearance_mode"
  fun valid(id:String?)=all.any{it.id==id}
  fun selected(c:Context):String { val id=SafePreferences.string(c.getSharedPreferences(PREFS,0),KEY,null); return if(valid(id)) id!! else DEFAULT_ID }
- fun get(c:Context,id:String=selected(c))=all.firstOrNull{it.id==id}?:all.first{it.id==DEFAULT_ID}
- fun save(c:Context,id:String)=valid(id)&&c.getSharedPreferences(PREFS,0).edit().putString(KEY,id).commit()
+ fun appearanceMode(c:Context):String =
+  SafePreferences.string(c.getSharedPreferences(PREFS,0),KEY_APPEARANCE_MODE,APPEARANCE_FIXED)
+   ?.takeIf { it == APPEARANCE_FIXED || it == APPEARANCE_SYSTEM } ?: APPEARANCE_FIXED
+ fun get(c:Context,id:String=selected(c),appearanceModeOverride:String?=null):ThemePalette {
+  val base=all.firstOrNull{it.id==id}?:all.first{it.id==DEFAULT_ID}
+  if((appearanceModeOverride?:appearanceMode(c))!=APPEARANCE_SYSTEM) return base
+  val night=(c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES
+  val hsv=FloatArray(3)
+  Color.colorToHSV(base.primary,hsv)
+  hsv[2]=if(night) 0.92f else 0.48f
+  val accent=Color.HSVToColor(hsv)
+  return base.copy(
+   mode=if(night) "Dark" else "Light",
+   primary=accent,
+   onPrimary=if(night) 0xFF06101A.toInt() else 0xFFFFFFFF.toInt(),
+   background=if(night) 0xFF080D16.toInt() else 0xFFF7F8FA.toInt(),
+   surface=if(night) 0xFF121B29.toInt() else 0xFFFEFEFE.toInt(),
+   variant=if(night) 0xFF202D3E.toInt() else 0xFFE7ECF2.toInt(),
+   text=if(night) 0xFFF3F6FA.toInt() else 0xFF17212B.toInt(),
+   muted=if(night) 0xFFB2BECC.toInt() else 0xFF526171.toInt(),
+   success=if(night) 0xFF43D6A1.toInt() else 0xFF146B48.toInt(),
+   warning=if(night) 0xFFFFC66D.toInt() else 0xFF805000.toInt(),
+   danger=if(night) 0xFFFF647C.toInt() else 0xFFA40019.toInt()
+  )
+ }
+ fun save(c:Context,id:String,appearanceMode:String=APPEARANCE_FIXED):Boolean {
+  if(!valid(id) || (appearanceMode!=APPEARANCE_FIXED && appearanceMode!=APPEARANCE_SYSTEM)) return false
+  return c.getSharedPreferences(PREFS,0).edit().putString(KEY,id).putString(KEY_APPEARANCE_MODE,appearanceMode).commit()
+ }
 }
 internal object ThemeColorMapping {
     fun colors(source: ThemePalette, target: ThemePalette): Map<Int, Int> = mapOf(
@@ -113,7 +145,7 @@ internal object ThemeColorMapping {
         source: ThemePalette,
         target: ThemePalette
     ): ColorStateList {
-        if (source.id == target.id) return colorStateList
+        if (source == target) return colorStateList
         // Preserve selector specs separately from real runtime state probes.
         // Negative state IDs belong in specs, never in getColorForState inputs.
         // Put compound states before general enabled/disabled selectors.
@@ -162,7 +194,7 @@ internal object ThemeColorMapping {
 
     /** Map a color by its source palette role while preserving state-applied alpha. */
     fun remap(color: Int, source: ThemePalette, target: ThemePalette): Int {
-        if (source.id == target.id) return color
+        if (source == target) return color
         val mapping = colors(source, target)
         mapping[color]?.let { return it }
         // Android widget state lists often apply alpha to disabled text or
@@ -180,9 +212,10 @@ object ThemeRuntime {
   a:Activity,
   root:View,
   id:String=ThemeStore.selected(a),
-  initialSourceId:String=ThemeStore.DEFAULT_ID
+  initialSourceId:String=ThemeStore.DEFAULT_ID,
+  appearanceMode:String?=null
  ){
-  val p=ThemeStore.get(a,id); a.window.statusBarColor=p.background; a.window.navigationBarColor=p.background
+  val p=ThemeStore.get(a,id,appearanceMode); a.window.statusBarColor=p.background; a.window.navigationBarColor=p.background
   @Suppress("DEPRECATION") run { a.window.decorView.systemUiVisibility=if(p.mode=="Light") View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0 }
   val decor=a.window.decorView
   fun walk(v:View){
@@ -208,11 +241,11 @@ object ThemeRuntime {
     stroke?.let { list -> v.strokeColor=ThemeColorMapping.remapStateList(list, source, p) }
     AppearanceStudioStore.applyButtonAnimation(a, v)
    }
-   v.setTag(R.id.theme_palette_applied,id)
+   v.setTag(R.id.theme_palette_applied,p)
    if(v is ViewGroup) for(i in 0 until v.childCount) walk(v.getChildAt(i))
   }
   walk(root); root.background=AppearanceStudioStore.backgroundDrawable(a,p)
-  root.setTag(R.id.theme_palette_applied,id); decor.tag=id
+  root.setTag(R.id.theme_palette_applied,p); decor.tag=id
  }
 
  fun applyDialog(activity:Activity,dialog:AlertDialog){
