@@ -25,9 +25,9 @@ The settings directory groups destinations into three compact categories and pro
 ### Protection
 - Alarm display and lock-screen presentation
 - Flash alert
-- Alarm sounds
+- Main alarm audio and secondary alert audio
 - Haptic feedback
-- Protection monitor, motion and battery alerts
+- Charger monitoring, independent motion alerts, and battery thresholds
 - Bypass Charging capability boundary
 - Background/OEM reliability
 
@@ -35,7 +35,7 @@ The settings directory groups destinations into three compact categories and pro
 - Device readiness
 - Bluetooth capability center
 - Device intelligence
-- System permissions
+- Notifications, alarm scheduling, app permissions, background/DND, device security, and alarm volume
 - Manual official update check
 - Appearance Studio
 - About and legal information
@@ -51,7 +51,7 @@ Each settings destination launches SettingsActivity with a section identifier. S
 
 ## Screen boundaries
 
-SettingsActivity uses explicit section anchors for Device Readiness, Background Reliability, Alarm Display, Flash Alert, System Permissions, Alarm Sounds, Haptics, Protection Monitor, Tamper History, Evidence Vault, Backup & Restore, Location Snapshots, Bypass Charging, Official Updates, and Privacy & Data.
+SettingsActivity uses focused destinations for Device Readiness, Background Reliability, Alarm Display, Flash Alert, Notifications, Alarm Scheduling, App Permissions, Background & DND, Screen Lock & Device Admin, Alarm Volume, Main Alarm Audio, Secondary Alert Audio, Haptics, Charger Monitor, Motion Alert, Battery Alert, Tamper History, Evidence Vault, Backup & Restore, Location Snapshots, Bypass Charging, Official Updates, and Privacy & Data.
 
 The category directory and new Activity must retain theme application, system-bar/cutout insets, accessibility heading semantics, and Android back navigation.
 

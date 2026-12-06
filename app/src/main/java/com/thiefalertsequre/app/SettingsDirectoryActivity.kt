@@ -26,15 +26,23 @@ class SettingsDirectoryActivity : FragmentActivity() {
     private val destinations = listOf(
         Destination("Alarm display", "Lock-screen and full-screen behavior", "Protection", "settings", SettingsActivity.SECTION_ALARM_DISPLAY),
         Destination("Flash alert", "Flash enable, pattern and timing", "Protection", "settings", SettingsActivity.SECTION_FLASH),
-        Destination("Alarm sounds", "Built-in and custom audio", "Protection", "settings", SettingsActivity.SECTION_SOUNDS),
+        Destination("Main alarm audio", "Primary alarm tone and custom audio", "Protection", "settings", SettingsActivity.SECTION_SOUNDS),
+        Destination("Secondary alert audio", "Secondary warning tone and theft alarm", "Protection", "settings", SettingsActivity.SECTION_SECONDARY_SOUND),
         Destination("Haptics", "Vibration and pattern controls", "Protection", "settings", SettingsActivity.SECTION_HAPTICS),
-        Destination("Protection monitor", "Charger, motion and battery alerts", "Protection", "settings", SettingsActivity.SECTION_MONITOR),
+        Destination("Charger monitor", "Enable or pause background charger monitoring", "Protection", "settings", SettingsActivity.SECTION_MONITOR),
+        Destination("Motion alert", "Independent motion trigger and sensitivity", "Protection", "settings", SettingsActivity.SECTION_MOTION),
+        Destination("Battery alert", "Battery threshold notification and level", "Protection", "settings", SettingsActivity.SECTION_BATTERY),
         Destination("Bypass Charging", "Certified OEM support and state", "Protection", "settings", SettingsActivity.SECTION_BYPASS),
         Destination("Background reliability", "Battery, OEM and app-launch controls", "Protection", "settings", SettingsActivity.SECTION_BACKGROUND),
         Destination("Device readiness", "Verified setup and capability summary", "Device", "settings", SettingsActivity.SECTION_DEVICES),
         Destination("Bluetooth center", "Trusted accessories and controller", "Device", "bluetooth"),
         Destination("Device intelligence", "Android, hardware and compatibility", "Device", "intelligence"),
-        Destination("System permissions", "Notifications, exact alarms and access", "Device", "settings", SettingsActivity.SECTION_SYSTEM),
+        Destination("Notifications & channels", "App permission and alarm notification channel", "Device", "settings", SettingsActivity.SECTION_NOTIFICATIONS),
+        Destination("Alarm scheduling", "Exact alarm and full-screen system access", "Device", "settings", SettingsActivity.SECTION_ALARM_ACCESS),
+        Destination("App permissions", "Review Android permissions and app information", "Device", "settings", SettingsActivity.SECTION_APP_PERMISSIONS),
+        Destination("Background & DND", "Battery restrictions and Do Not Disturb", "Device", "settings", SettingsActivity.SECTION_BACKGROUND_SYSTEM),
+        Destination("Screen lock & admin", "Secure credential and optional device admin", "Device", "settings", SettingsActivity.SECTION_SECURITY),
+        Destination("Alarm volume", "Android alarm stream and sound settings", "Device", "settings", SettingsActivity.SECTION_AUDIO),
         Destination("Official updates", "Manual release check and verification", "Device", "settings", SettingsActivity.SECTION_UPDATES),
         Destination("Appearance Studio", "Themes, icons and personalization", "Device", "themes"),
         Destination("About & legal", "Version, privacy and terms", "Device", "about"),
@@ -185,7 +193,7 @@ class SettingsDirectoryActivity : FragmentActivity() {
         entries.forEach { entry ->
             val card = MaterialCardView(this).apply {
                 radius = dp(16).toFloat()
-                minimumHeight = dp(112)
+                minimumHeight = dp(96)
                 cardElevation = 0f
                 strokeWidth = dp(1)
                 strokeColor = getColor(R.color.tas_surface_variant)

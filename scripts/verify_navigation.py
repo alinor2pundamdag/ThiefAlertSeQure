@@ -245,8 +245,11 @@ for required in (
         errors.append("SettingsDirectoryActivity missing navigation/accessibility/lifecycle contract: " + required)
 for section in (
     "SECTION_DEVICES", "SECTION_BACKGROUND", "SECTION_ALARM_DISPLAY",
-    "SECTION_FLASH", "SECTION_SYSTEM", "SECTION_SOUNDS", "SECTION_HAPTICS",
-    "SECTION_MONITOR", "SECTION_HISTORY", "SECTION_EVIDENCE",
+    "SECTION_FLASH", "SECTION_SYSTEM", "SECTION_SOUNDS", "SECTION_SECONDARY_SOUND",
+    "SECTION_HAPTICS", "SECTION_MONITOR", "SECTION_MOTION", "SECTION_BATTERY",
+    "SECTION_NOTIFICATIONS", "SECTION_ALARM_ACCESS", "SECTION_APP_PERMISSIONS",
+    "SECTION_BACKGROUND_SYSTEM", "SECTION_SECURITY", "SECTION_AUDIO",
+    "SECTION_HISTORY", "SECTION_EVIDENCE",
     "SECTION_BACKUP", "SECTION_LOCATION", "SECTION_BYPASS",
     "SECTION_UPDATES", "SECTION_PRIVACY"
 ):
@@ -256,6 +259,15 @@ if "root.removeAllViews()" not in settings_activity or "selectedContent.forEach 
     errors.append("SettingsActivity must isolate selected settings content instead of scrolling to anchors")
 if "scroll.smoothScrollTo(0, target.top)" in settings_activity:
     errors.append("SettingsActivity must not use long-page anchor scrolling")
+directory_source = (APP / "SettingsDirectoryActivity.kt").read_text(encoding="utf-8")
+for required in (
+    "Main alarm audio", "Secondary alert audio", "Charger monitor",
+    "Motion alert", "Battery alert", "Notifications & channels",
+    "Alarm scheduling", "App permissions", "Background & DND",
+    "Screen lock & admin", "Alarm volume"
+):
+    if required not in directory_source:
+        errors.append("Settings directory missing focused destination: " + required)
 if "dashboardPageRenderer" not in main_activity or "DashboardNavigation.EXTRA_PAGE" not in main_activity:
     errors.append("MainActivity must restore Home/Protect after navigating from another Activity")
 if "DEVICE INTELLIGENCE" in main_activity:

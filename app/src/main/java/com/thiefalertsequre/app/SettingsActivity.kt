@@ -322,18 +322,42 @@ class SettingsActivity : FragmentActivity() {
         sectionAnchors[SECTION_SYSTEM] = moreHeading
         root.addView(moreHeading)
         root.addView(space(10))
+        val notificationsHeading = text("NOTIFICATIONS & CHANNELS", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_NOTIFICATIONS] = notificationsHeading
+        root.addView(notificationsHeading)
+        root.addView(space(6))
         addSystemSettingAction("Grant notifications permission", "Notifications", "Android 13 (API 33)+ asks for notification permission at runtime. If denied, open App info → Notifications and enable it. Android 8–12 uses per-app notification controls without this runtime prompt. Verify the Anti-theft alarm channel is enabled and allowed to appear on the lock screen.") { requestNotifications() }
+        val alarmAccessHeading = text("ALARM SCHEDULING", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_ALARM_ACCESS] = alarmAccessHeading
+        root.addView(alarmAccessHeading)
+        root.addView(space(6))
         addSystemSettingAction("Alarms & reminders / exact alarm access", "Exact alarms", "Android 12 (API 31)+ exposes special Alarms & reminders access. Allow ThiefAlertSeQure if listed. Android 8–11 does not expose this special access. Without it, countdown delivery may use fallback scheduling and can be delayed.") { openExactAlarmSettings() }
+        val appPermissionsHeading = text("APP PERMISSIONS", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_APP_PERMISSIONS] = appPermissionsHeading
+        root.addView(appPermissionsHeading)
+        root.addView(space(6))
         addSystemSettingAction("All app permissions and app information", "App permissions", "Open App info → Permissions and review only permissions requested by this build. The local charger-alarm core does not need contacts, microphone, or SMS. Optional CAMERA permission is requested only after you explicitly enable front-camera photo evidence; one photo is taken only after successful owner authentication that disarms a latched alarm while the app is visible. Android shows its camera privacy indicator. The optional flashlight uses Android's torch API without opening the camera and does not capture images. Optional coarse/fine location permission is requested only after you explicitly choose a one-shot location snapshot; no background tracking is used. The optional trusted Bluetooth separation alert requests Bluetooth Connect access only when you choose a paired device; it does not scan for nearby devices. Internet access is used only when you manually check for official GitHub updates; the app does not upload protection data. Do not grant unrelated permissions.") { openAppInfo() }
         addSystemSettingAction("App notification channels and settings", "App notifications", "This opens ThiefAlertSeQure's own notification settings. Enable app notifications and the Anti-theft alarm channel. Android 8+ uses channels; Android 13+ also requires app-level notification permission.") { open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
+        val backgroundSystemHeading = text("BACKGROUND & DND", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_BACKGROUND_SYSTEM] = backgroundSystemHeading
+        root.addView(backgroundSystemHeading)
+        root.addView(space(6))
         addSystemSettingAction("Battery and background restrictions", "Background activity", "Review ThiefAlertSeQure battery usage and select Unrestricted / Allow background activity where available. Android 8+ applies background execution limits; Android 9+ adds stricter standby behavior; Android 12+ exposes additional battery controls; Android 13–15 may apply OEM restrictions. Keep the persistent protection notification enabled. No setting overrides Force stop.") { openBatterySettings() }
         addSystemSettingAction("Do Not Disturb settings", "Do Not Disturb", "Review DND mode, schedules, and permitted alarm interruptions. The alarm uses Android alarm audio usage, but DND policy, silent mode, and OEM behavior can still affect audible output. Allow alarms during DND if you require alarm audio to remain audible.") { openDndSettings() }
         addSystemSettingAction("Android full-screen intent access (system permission)", "Full-screen intent permission",
             "This permission is used only for the optional full-screen alarm dashboard when you enable that dashboard above. On Android 14+, the system may deny access based on alarm/calling eligibility. If access is unavailable, the ongoing high-priority alarm notification and sound still operate; countdown and native device-lock behavior do not depend on full-screen access.") { openFullScreenIntentSettings() }
+        val securityHeading = text("SCREEN LOCK & DEVICE ADMIN", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_SECURITY] = securityHeading
+        root.addView(securityHeading)
+        root.addView(space(6))
         addSystemSettingAction("Secure lock screen settings", "Secure device lock",
             "Set a PIN, pattern, or password in Android Security settings. ThiefAlertSeQure can request the keyguard through the optional active Device Administrator, but it cannot create or read your credential. Keep a secure screen lock configured for owner authentication.") { open(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
         addSystemSettingAction("Enable automatic alarm screen lock", "Device Administrator",
             "This opens Android's explicit Device Administrator consent screen. Activate ThiefAlertSeQure only if you want it to call lockNow() when the theft alarm starts. Android may show a warning because the app can lock the screen. You can deactivate it later in Android Security settings. This is not Device Owner enrollment and does not provide kiosk-level control.") { requestDeviceAdministrator() }
+        val audioSettingsHeading = text("ALARM VOLUME", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_AUDIO] = audioSettingsHeading
+        root.addView(audioSettingsHeading)
+        root.addView(space(6))
         addSystemSettingAction("Alarm volume and sound settings", "Alarm volume",
             "Set the device alarm stream to an audible level and review silent/DND policies. During an active theft alarm, the app saves the previous alarm volume and repeatedly requests the maximum alarm-stream level. Android/OEM policy, fixed-volume hardware, Bluetooth routing, and external audio devices can still limit output.") { open(Intent(Settings.ACTION_SOUND_SETTINGS)) }
         root.addView(space(22))
@@ -373,6 +397,10 @@ class SettingsActivity : FragmentActivity() {
             pickSoundFolder.launch(null)
         })
         root.addView(action("Preview selected main alarm") { previewSound(AlarmSoundStore.ALARM) })
+        root.addView(space(6))
+        val secondarySoundHeading = text("SECONDARY ALERT AUDIO", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_SECONDARY_SOUND] = secondarySoundHeading
+        root.addView(secondarySoundHeading)
         root.addView(space(6))
         root.addView(text("Secondary alert: " + AlarmSoundStore.displayName(this, AlarmSoundStore.ALERT), 13f, R.color.tas_text))
         root.addView(action("Choose secondary alert audio file") {
@@ -489,6 +517,10 @@ class SettingsActivity : FragmentActivity() {
             }
             render()
         })
+        val motionHeading = text("MOTION ALERT", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_MOTION] = motionHeading
+        root.addView(motionHeading)
+        root.addView(space(6))
         val motionEnabled = SafePreferences.boolean(monitorPrefs, ProtectionMonitorService.KEY_MOTION_ENABLED, ProtectionMonitorPolicy.DEFAULT_MOTION_ENABLED)
         root.addView(action("Independent motion alarm: ${if (motionEnabled) "ON" else "OFF"}") {
             val enabled = !SafePreferences.boolean(monitorPrefs, ProtectionMonitorService.KEY_MOTION_ENABLED, ProtectionMonitorPolicy.DEFAULT_MOTION_ENABLED)
@@ -516,6 +548,10 @@ class SettingsActivity : FragmentActivity() {
                 .setNegativeButton("Cancel", null)
                 .showThemed(this)
         })
+        val batteryHeading = text("BATTERY ALERT", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_BATTERY] = batteryHeading
+        root.addView(batteryHeading)
+        root.addView(space(6))
         val batteryAlertEnabled = SafePreferences.boolean(monitorPrefs, ProtectionMonitorService.KEY_BATTERY_ALERT_ENABLED, false)
         root.addView(action("Battery threshold alert: ${if (batteryAlertEnabled) "ON" else "OFF"}") {
             val enabled = !batteryAlertEnabled
@@ -1899,8 +1935,17 @@ class SettingsActivity : FragmentActivity() {
         const val SECTION_SYSTEM = "system"
         const val SECTION_MORE = SECTION_SYSTEM
         const val SECTION_SOUNDS = "sounds"
+        const val SECTION_SECONDARY_SOUND = "secondary_sound"
         const val SECTION_HAPTICS = "haptics"
         const val SECTION_MONITOR = "monitor"
+        const val SECTION_MOTION = "motion"
+        const val SECTION_BATTERY = "battery"
+        const val SECTION_NOTIFICATIONS = "notifications"
+        const val SECTION_ALARM_ACCESS = "alarm_access"
+        const val SECTION_APP_PERMISSIONS = "app_permissions"
+        const val SECTION_BACKGROUND_SYSTEM = "background_system"
+        const val SECTION_SECURITY = "security"
+        const val SECTION_AUDIO = "audio"
         const val SECTION_HISTORY = "history"
         const val SECTION_TAMPER_HISTORY = SECTION_HISTORY
         const val SECTION_EVIDENCE = "evidence"
