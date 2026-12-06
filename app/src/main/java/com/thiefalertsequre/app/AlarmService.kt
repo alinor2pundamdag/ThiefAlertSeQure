@@ -177,7 +177,8 @@ class AlarmService : Service() {
             }.also { flashController = it }
             controller.start()
         } else {
-            flashController?.stop()            flashController = null
+            flashController?.stop()
+            flashController = null
         }
     }
 
@@ -535,7 +536,8 @@ class AlarmService : Service() {
             }
         }
         audioFocusRequest = null
-        audioManager = null        if (ProtectionStore(this).read().mode != ProtectionMode.ALARM_TRIGGERED) {
+        audioManager = null
+        if (ProtectionStore(this).read().mode != ProtectionMode.ALARM_TRIGGERED) {
             val restored = runCatching {
                 AlarmVolumeController.restore(this, getSystemService(AudioManager::class.java))
             }.getOrElse { error ->
