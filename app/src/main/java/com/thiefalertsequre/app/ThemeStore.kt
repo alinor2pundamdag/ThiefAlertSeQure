@@ -224,8 +224,8 @@ object ThemeRuntime {
   @Suppress("DEPRECATION") run { a.window.decorView.systemUiVisibility=if(p.mode=="Light") View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0 }
   val decor=a.window.decorView
   fun walk(v:View){
-   val appliedId=v.getTag(R.id.theme_palette_applied) as? String
-   val source=ThemeStore.get(a,appliedId ?: initialSourceId)
+   val appliedPalette=v.getTag(R.id.theme_palette_applied) as? ThemePalette
+   val source=appliedPalette ?: ThemeStore.get(a,initialSourceId,appearanceMode)
    if(v is TextView) {
     v.setTextColor(ThemeColorMapping.remapStateList(v.textColors, source, p))
    }
