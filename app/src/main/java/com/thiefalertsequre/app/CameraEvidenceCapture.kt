@@ -133,11 +133,20 @@ internal object CameraEvidenceCapture {
             onComplete?.invoke()
             return
         }
+        // If the device exposes multiple front cameras, choose the one with
+        // the largest advertised JPEG output instead of trusting camera ID order.
         val cameraId = runCatching {
-            manager.cameraIdList.firstOrNull { id ->
-                manager.getCameraCharacteristics(id)
-                    .get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT
-            }
+            manager.cameraIdList
+                .filter { id ->
+                    manager.getCameraCharacteristics(id)
+                        .get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT
+                }
+                .maxByOrNull { id ->
+                    val map = manager.getCameraCharacteristics(id)
+                        .get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+                    map?.getOutputSizes(ImageFormat.JPEG)
+                        ?.maxOfOrNull { size -> size.width.toLong() * size.height.toLong() } ?: 0L
+                }
         }.getOrNull()
         if (cameraId == null) {
             inFlight.set(false)
