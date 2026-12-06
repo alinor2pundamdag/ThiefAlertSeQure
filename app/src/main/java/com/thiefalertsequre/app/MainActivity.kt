@@ -1139,12 +1139,13 @@ class MainActivity : FragmentActivity() {
             // Preserve the owner-authentication flow. A queued failed device
             // credential photo is attempted after the Activity is visible and
             // owner authentication has completed; it never delays or bypasses proof.
-            val captureSuccessfulEvidence = {
+            val captureSuccessfulEvidence: () -> Unit = {
                 runCatching { CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this@MainActivity) }
                     .onFailure {
                         LocalEvidenceVault.recordAsync(this@MainActivity, "camera_evidence_capture_failed", "Optional camera evidence failed safely: ${it.javaClass.simpleName}")
                         LocalTamperHistory.record(this@MainActivity, "camera_evidence_capture_failed", "Optional camera evidence failed safely: ${it.javaClass.simpleName}")
                     }
+                Unit
             }
             if (CameraEvidenceCapture.hasPendingFailedAuthentication(this)) {
                 CameraEvidenceCapture.capturePendingFailedAuthentication(this, captureSuccessfulEvidence)
