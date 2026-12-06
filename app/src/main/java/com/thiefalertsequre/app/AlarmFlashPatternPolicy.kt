@@ -52,12 +52,6 @@ object AlarmFlashPatternPolicy {
         return (1.0 + ((defaultStrength.coerceIn(1, maximum) - 1) * 99.0 / (maximum - 1))).roundToInt().coerceIn(1, 100)
     }
 
-    fun percentForTorchStrength(defaultStrength: Int, maximumStrength: Int): Int {
-        val maximum = maximumStrength.coerceAtLeast(1)
-        if (maximum == 1) return 100
-        return (1.0 + ((defaultStrength.coerceIn(1, maximum) - 1) * 99.0 / (maximum - 1))).roundToInt().coerceIn(1, 100)
-    }
-
     fun torchStrengthLevel(strengthPercent: Int, maximumStrength: Int): Int {
         val maximum = maximumStrength.coerceAtLeast(1)
         if (maximum == 1) return 1
