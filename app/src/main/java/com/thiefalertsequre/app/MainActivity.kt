@@ -368,22 +368,25 @@ class MainActivity : FragmentActivity() {
         shell.addView(scroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
-        fun showDashboardPage(protectPage: Boolean) {
-            for (index in 0 until root.childCount) {
-                val isHomeContent = index < homeContentEnd
-                root.getChildAt(index).visibility =
-                    if (isHomeContent == !protectPage) View.VISIBLE else View.GONE
+        fun showDashboardPage(protectPage: Boolean, animate: Boolean = false) {
+            val applyPage = {
+                for (index in 0 until root.childCount) {
+                    val isHomeContent = index < homeContentEnd
+                    root.getChildAt(index).visibility =
+                        if (isHomeContent == !protectPage) View.VISIBLE else View.GONE
+                }
+                scroll.scrollTo(0, 0)
             }
-            scroll.scrollTo(0, 0)
+            if (animate) NavigationMotion.zoom(scroll, applyPage) else applyPage()
         }
         val initialPage = DashboardNavigation.mainPage(this)
-        dashboardPageRenderer = { page -> showDashboardPage(page == DashboardNavigation.PROTECT) }
+        dashboardPageRenderer = { page -> showDashboardPage(page == DashboardNavigation.PROTECT, animate = true) }
         lateinit var bottomNavigation: LinearLayout
         bottomNavigation = DashboardNavigation.createBar(this, initialPage) { key ->
             when (key) {
                 DashboardNavigation.HOME, DashboardNavigation.PROTECT -> {
                     DashboardNavigation.selectMainPage(this, key)
-                    showDashboardPage(key == DashboardNavigation.PROTECT)
+                    showDashboardPage(key == DashboardNavigation.PROTECT, animate = true)
                     DashboardNavigation.updateSelection(bottomNavigation, key)
                 }
                 else -> DashboardNavigation.navigate(this, key)
