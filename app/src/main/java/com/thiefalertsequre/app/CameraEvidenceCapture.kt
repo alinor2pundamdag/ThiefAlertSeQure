@@ -156,7 +156,7 @@ internal object CameraEvidenceCapture {
 
         val thread = HandlerThread("tas-camera-evidence").apply { start() }
         val handler = Handler(thread.looper)
-        val reader = runCatching { ImageReader.newInstance(size.width, size.height, ImageFormat.JPEG, 2) }
+        val reader = runCatching { ImageReader.newInstance(size.width, size.height, ImageFormat.JPEG, 1) }
             .getOrNull()
         if (reader == null) {
             inFlight.set(false)
