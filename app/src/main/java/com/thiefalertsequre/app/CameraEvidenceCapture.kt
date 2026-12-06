@@ -110,8 +110,6 @@ internal object CameraEvidenceCapture {
     ) {
         val app = activity.applicationContext
         if (!isEnabled(app)) { onComplete?.invoke(); return }
-        // Release the rear torch synchronously before opening the front camera.
-        CameraFlashRuntime.stopBeforeCameraCapture()
         val permissionGranted = ContextCompat.checkSelfPermission(
             activity, Manifest.permission.CAMERA
         ) == PackageManager.PERMISSION_GRANTED
@@ -179,6 +177,15 @@ internal object CameraEvidenceCapture {
             return
         }
 
+        // Pause the rear CFA torch only for the short camera hand-off. If the
+        // alarm is still latched when capture ends, restore the same controller.
+        val suspendedFlash = CameraFlashRuntime.stopBeforeCameraCapture()
+        fun resumeFlashIfAlarmStillLatched() {
+            if (suspendedFlash != null &&
+                ProtectionStore(app).read().mode == ProtectionMode.ALARM_TRIGGERED
+            ) runCatching { suspendedFlash.start() }
+        }
+
         val finished = AtomicBoolean(false)
         val activityVisible = AtomicBoolean(visible)
         val lifecycle = (activity as LifecycleOwner).lifecycle
@@ -200,6 +207,7 @@ internal object CameraEvidenceCapture {
             if (event != null) recordFailure(app, event, detail)
             inFlight.set(false)
             thread.quitSafely()
+            resumeFlashIfAlarmStillLatched()
             onComplete?.let { callback -> Handler(Looper.getMainLooper()).post { callback() } }
         }
 
