@@ -215,14 +215,15 @@ internal object AlarmFlashSettings {
 internal object CameraFlashRuntime {
     private var activeController: AlarmFlashController? = null
 
-    @Synchronized
     fun claim(controller: AlarmFlashController): Boolean {
-        val previous = activeController
-        if (previous != null && previous !== controller) {
-            // The alarm engine preempts a bounded settings preview; two torch loops never compete.
-            previous.stop()
+        val previous = synchronized(this) {
+            if (activeController === controller) return true
+            val old = activeController
+            activeController = controller
+            old
         }
-        activeController = controller
+        // Stop outside the runtime monitor to avoid lock inversion with the pulse thread.
+        previous?.stop()
         return true
     }
 
