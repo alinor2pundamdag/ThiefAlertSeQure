@@ -38,8 +38,9 @@ class CameraEvidencePolicyTest {
 
     @Test fun jpegDownsamplingBoundsPortraitAndLandscapeDimensions() {
         assertEquals(1, CameraEvidencePolicy.decodeSampleSize(1280, 720, 1280, 720))
-        assertEquals(1, CameraEvidencePolicy.decodeSampleSize(4000, 3000, 3072, 2304))
-        assertEquals(1, CameraEvidencePolicy.decodeSampleSize(1080, 2400, 3072, 2304))
+        assertEquals(2, CameraEvidencePolicy.decodeSampleSize(4000, 3000, 3072, 2304))
+        assertEquals(2, CameraEvidencePolicy.decodeSampleSize(1080, 2400, 3072, 2304))
+        assertEquals(4, CameraEvidencePolicy.decodeSampleSize(8000, 6000, 3072, 2304))
         assertEquals(1, CameraEvidencePolicy.decodeSampleSize(0, 720, 1280, 720))
     }
 
