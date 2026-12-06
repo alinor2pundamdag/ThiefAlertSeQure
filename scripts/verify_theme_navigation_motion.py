@@ -49,7 +49,7 @@ assert "view.scaleX = 0.88f" in motion_source and "view.scaleY = 0.88f" in motio
 assert "scaleX(1f)" in motion_source and "scaleY(1f)" in motion_source
 assert "setDuration(170L)" in motion_source
 assert "DecelerateInterpolator" in motion_source
-assert motion_source.index("changePage()") < motion_source.index("setDuration(90L)")
+assert motion_source.index("changePage()") < motion_source.index("setDuration(170L)")
 assert "withEndAction" not in motion_source, "Navigation must never wait for animation completion before changing page content"
 assert "AppearanceStudioStore.reduceMotion" in motion_source
 
