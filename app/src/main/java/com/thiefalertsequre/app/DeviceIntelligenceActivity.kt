@@ -41,6 +41,7 @@ class DeviceIntelligenceActivity : FragmentActivity() {
     private val sectionPages = linkedMapOf<String, ScrollView>()
     private val sectionTabs = linkedMapOf<String, MaterialButton>()
     private var selectedSection = "overview"
+    private var sectionPageHost: FrameLayout? = null
     private val rootCheckExecutor = BoundedSerialExecutor.create(
         queueCapacity = 1,
         backpressureTimeoutMs = 100L,
@@ -86,6 +87,7 @@ class DeviceIntelligenceActivity : FragmentActivity() {
             setPadding(dp(10), dp(4), dp(10), dp(8))
         }
         val pageHost = FrameLayout(this)
+        sectionPageHost = pageHost
         listOf(
             "overview" to "Overview",
             "hardware" to "Hardware",
@@ -460,20 +462,30 @@ class DeviceIntelligenceActivity : FragmentActivity() {
 
 
     private fun selectSection(section: String) {
-        if (section !in sectionPages) return
+        if (section !in sectionPages || section == selectedSection) return
+        val host = sectionPageHost
+        if (host != null && host.isLaidOut) {
+            NavigationMotion.zoom(host) { applySectionSelection(section) }
+        } else {
+            applySectionSelection(section)
+        }
+    }
+
+    private fun applySectionSelection(section: String) {
         selectedSection = section
         sectionPages.forEach { (key, page) ->
             page.visibility = if (key == section) View.VISIBLE else View.GONE
         }
+        val palette = ThemeStore.get(this)
         sectionTabs.forEach { (key, tab) ->
             val active = key == section
             tab.isSelected = active
             tab.strokeWidth = dp(if (active) 2 else 1)
-            tab.strokeColor = android.content.res.ColorStateList.valueOf(getColor(R.color.tas_primary))
+            tab.strokeColor = android.content.res.ColorStateList.valueOf(palette.primary)
             tab.backgroundTintList = android.content.res.ColorStateList.valueOf(
-                getColor(if (active) R.color.tas_primary else R.color.tas_surface_variant)
+                if (active) palette.primary else palette.variant
             )
-            tab.setTextColor(getColor(if (active) R.color.tas_on_primary else R.color.tas_text))
+            tab.setTextColor(if (active) palette.onPrimary else palette.text)
             tab.contentDescription = tab.text.toString() + if (active) ", selected" else ", not selected"
         }
         root = sectionContainers.getValue(section)
