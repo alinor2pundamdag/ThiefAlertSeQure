@@ -67,8 +67,6 @@ object DashboardNavigation {
                 minWidth = 0
                 insetTop = 0
                 insetBottom = 0
-                insetLeft = 0
-                insetRight = 0
                 cornerRadius = dp(activity, 10)
                 setPadding(dp(activity, 2), 0, dp(activity, 2), 0)
                 setOnClickListener {
