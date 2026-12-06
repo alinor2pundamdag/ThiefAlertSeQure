@@ -9,7 +9,7 @@ mkdir -p "$diagnostics_dir"
 # bounded. A wedged adb server/device transport must not consume the whole
 # GitHub Actions job timeout or prevent diagnostics from being uploaded.
 adb() {
-  local command_timeout="${ADB_COMMAND_TIMEOUT_SECONDS:-15}"
+  local command_timeout="${ADB_COMMAND_TIMEOUT_SECONDS:-10}"
   local adb_binary
   if [[ ! "$command_timeout" =~ ^[1-9][0-9]*$ ]]; then
     echo "::error::ADB_COMMAND_TIMEOUT_SECONDS must be a positive integer." >&2
@@ -29,7 +29,17 @@ adb() {
 wait_for_stable_emulator() {
   local stable_checks=0 attempt
   local adb_state boot_completed actual_api package_service package_path
+  local readiness_timeout="${ADB_READINESS_TIMEOUT_SECONDS:-420}"
+  if [[ ! "$readiness_timeout" =~ ^[1-9][0-9]*$ ]]; then
+    echo "::error::ADB_READINESS_TIMEOUT_SECONDS must be a positive integer."
+    return 2
+  fi
+  local readiness_deadline=$((SECONDS + readiness_timeout))
   for attempt in {1..180}; do
+    if [[ "$SECONDS" -ge "$readiness_deadline" ]]; then
+      echo "::error::ADB readiness exceeded its ${readiness_timeout}s deadline."
+      break
+    fi
     adb_state="$(adb get-state 2>/dev/null || true)"
     if [[ "$adb_state" == "device" ]]; then
       boot_completed="$(timeout 10s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
