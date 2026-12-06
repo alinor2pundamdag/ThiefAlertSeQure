@@ -6,6 +6,11 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.GestureDetector
+import android.os.Handler
+import android.os.Looper
+import android.widget.FrameLayout
+import android.widget.TextView
+import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -23,10 +28,21 @@ class FsaaAlarmActivity : Activity() {
     private var authHandoffStarted = false
     private var dashboardWebView: WebView? = null
     private var keyguardDismissInFlight = false
+    private val phaseHandler = Handler(Looper.getMainLooper())
+    private var countdownView: TextView? = null
+    private var blackScreenView: View? = null
+    private val phaseTicker = object : Runnable {
+        override fun run() {
+            renderAlarmPhase()
+            if (isAlarmActive() && blackScreenView?.visibility != View.VISIBLE) {
+                phaseHandler.postDelayed(this, 200L)
+            }
+        }
+    }
 
     private val authGestureDetector by lazy {
         GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDoubleTap(e: MotionEvent?): Boolean {
+            override fun onDoubleTap(e: MotionEvent): Boolean {
                 requestSystemAuthentication()
                 return true
             }
@@ -85,7 +101,38 @@ class FsaaAlarmActivity : Activity() {
         dashboardWebView = webView
         webView.setBackgroundColor(android.graphics.Color.BLACK)
         webView.setOnLongClickListener { true }
-        setContentView(webView)
+        val presentation = FrameLayout(this)
+        presentation.setBackgroundColor(android.graphics.Color.BLACK)
+        presentation.addView(webView, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        val countdown = TextView(this).apply {
+            setTextColor(android.graphics.Color.WHITE)
+            textSize = 88f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            gravity = android.view.Gravity.CENTER
+            setShadowLayer(18f, 0f, 0f, android.graphics.Color.WHITE)
+            isClickable = false
+            isFocusable = false
+        }
+        countdownView = countdown
+        presentation.addView(countdown, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        val blackScreen = View(this).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            visibility = View.GONE
+            isClickable = false
+            isFocusable = false
+        }
+        blackScreenView = blackScreen
+        presentation.addView(blackScreen, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        setContentView(presentation)
+        renderAlarmPhase()
+        phaseHandler.removeCallbacks(phaseTicker)
+        phaseHandler.post(phaseTicker)
         val html = assets.open("fsaa_alarm_dashboard.html").bufferedReader(Charsets.UTF_8).use { it.readText() }
         webView.loadDataWithBaseURL(
             "file:///android_asset/",
@@ -108,9 +155,30 @@ class FsaaAlarmActivity : Activity() {
             finish()
             return
         }
+        renderAlarmPhase()
+        phaseHandler.removeCallbacks(phaseTicker)
+        phaseHandler.post(phaseTicker)
         applyLockScreenPresentation()
         if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
             keyguardObserved = true
+        }
+    }
+
+    private fun renderAlarmPhase() {
+        if (!isAlarmActive()) {
+            countdownView?.visibility = View.GONE
+            blackScreenView?.visibility = View.VISIBLE
+            return
+        }
+        val startedAt = ProtectionStore(this).read().changedAtEpochMs
+        val remaining = AlarmPresentationPolicy.remainingCountdownMs(startedAt, System.currentTimeMillis())
+        if (remaining <= 0L) {
+            countdownView?.visibility = View.GONE
+            blackScreenView?.visibility = View.VISIBLE
+        } else {
+            blackScreenView?.visibility = View.GONE
+            countdownView?.visibility = View.VISIBLE
+            countdownView?.text = ((remaining + 999L) / 1_000L).toString()
         }
     }
 
@@ -198,6 +266,9 @@ class FsaaAlarmActivity : Activity() {
     }
 
     override fun onDestroy() {
+        phaseHandler.removeCallbacks(phaseTicker)
+        countdownView = null
+        blackScreenView = null
         dashboardWebView?.apply {
             stopLoading()
             webViewClient = WebViewClient()
