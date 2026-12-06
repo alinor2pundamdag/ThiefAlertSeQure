@@ -428,7 +428,6 @@ class MainActivity : FragmentActivity() {
         if (::setupSummary.isInitialized) setupSummary.text = SetupStatusSnapshot.read(this).dashboardSummary()
         render()
         dashboardBottomNavigation?.let { DashboardNavigation.updateSelection(it, DashboardNavigation.mainPage(this)) }
-        consumeFsaaAuthenticationHandoff()
         launchAutomaticOwnerAuthenticationIfNeeded()
         status.removeCallbacks(ticker)
         status.post(ticker)
@@ -444,7 +443,6 @@ class MainActivity : FragmentActivity() {
                 dashboardPageRenderer?.invoke(page)
                 dashboardBottomNavigation?.let { DashboardNavigation.updateSelection(it, page) }
             }
-        consumeFsaaAuthenticationHandoff()
         launchAutomaticOwnerAuthenticationIfNeeded()
     }
 
@@ -495,11 +493,6 @@ class MainActivity : FragmentActivity() {
             Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")),
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
         )
-    }
-
-    private fun consumeFsaaAuthenticationHandoff() {
-        if (!::status.isInitialized) return
-        OwnerAuthenticationProofHandoff.consume()?.let(::completeOwnerAuthentication)
     }
 
     private fun launchAutomaticOwnerAuthenticationIfNeeded() {
