@@ -30,11 +30,12 @@ internal object CameraEvidenceVault {
         val id: String,
         val timestampEpochMs: Long,
         val sha256: String,
-        val sizeBytes: Int
+        val sizeBytes: Int,
+        val trigger: String = "successful_owner_authentication"
     )
 
     @Synchronized
-    fun save(context: Context, jpeg: ByteArray): Entry? {
+    fun save(context: Context, jpeg: ByteArray, trigger: String = "successful_owner_authentication"): Entry? {
         if (!CameraEvidencePolicy.isValidImageSize(jpeg.size)) return null
         val app = context.applicationContext
         val entries = readIndex(app) ?: return null
@@ -61,7 +62,7 @@ internal object CameraEvidenceVault {
             file.delete()
             return null
         }
-        val entry = Entry(id, now, sha256(jpeg), jpeg.size)
+        val entry = Entry(id, now, sha256(jpeg), jpeg.size, trigger.take(64))
         val next = (retained + entry).takeLast(CameraEvidencePolicy.MAX_IMAGES)
         if (!writeIndex(app, next)) {
             file.delete()
@@ -174,10 +175,11 @@ internal object CameraEvidenceVault {
                     val at = item.getLong("at")
                     val hash = item.getString("sha256")
                     val size = item.getInt("size")
+                    val trigger = item.optString("trigger", "successful_owner_authentication").take(64)
                     require(isSafeId(id))
                     require(at > 0L && hash.matches(Regex("[0-9a-f]{64}")))
                     require(CameraEvidencePolicy.isValidImageSize(size))
-                    add(Entry(id, at, hash, size))
+                    add(Entry(id, at, hash, size, trigger))
                 }
             }.also { items -> require(items.map { it.id }.distinct().size == items.size) }
         }.getOrNull()
@@ -192,6 +194,7 @@ internal object CameraEvidenceVault {
                     put("at", entry.timestampEpochMs)
                     put("sha256", entry.sha256)
                     put("size", entry.sizeBytes)
+                    put("trigger", entry.trigger)
                 })
             }
         }.toString()

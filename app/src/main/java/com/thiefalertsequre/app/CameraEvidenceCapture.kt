@@ -31,8 +31,11 @@ internal object CameraEvidenceCapture {
     private const val SETTINGS = "camera_evidence_settings"
     private const val KEY_ENABLED = "capture_after_owner_authentication"
     private const val CAPTURE_TIMEOUT_MS = 15_000L
-    private const val PREFERRED_WIDTH = 1280
-    private const val PREFERRED_HEIGHT = 720
+    private const val MAX_OUTPUT_WIDTH = 3072
+    private const val MAX_OUTPUT_HEIGHT = 2304
+    private const val PENDING_PREFS = "camera_evidence_settings"
+    private const val KEY_PENDING_FAILURE_SOURCE = "pending_failed_auth_source"
+    private const val KEY_PENDING_FAILURE_AT = "pending_failed_auth_at"
     private val inFlight = AtomicBoolean(false)
 
     fun isEnabled(context: Context): Boolean = runCatching {
@@ -48,29 +51,75 @@ internal object CameraEvidenceCapture {
             .edit().putBoolean(KEY_ENABLED, enabled).commit()
     }.getOrDefault(false)
 
-    fun captureAfterSuccessfulAuthentication(activity: Activity) {
+    fun captureAfterSuccessfulAuthentication(activity: Activity) =
+        capture(activity, "successful_owner_authentication", authenticationSucceeded = true)
+
+    fun captureAfterFailedAuthentication(activity: Activity, source: String) =
+        capture(activity, "failed_" + source.take(40), authenticationSucceeded = false)
+
+    fun queueFailedDeviceCredentialCapture(context: Context, failedAttempts: Int) {
+        if (!isEnabled(context) ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
+            ProtectionStore(context).read().mode != ProtectionMode.ALARM_TRIGGERED
+        ) return
+        context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_PENDING_FAILURE_SOURCE, "device_credential")
+            .putLong(KEY_PENDING_FAILURE_AT, System.currentTimeMillis())
+            .commit()
+    }
+
+    fun hasPendingFailedAuthentication(context: Context): Boolean =
+        context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_PENDING_FAILURE_SOURCE, null) != null
+
+    fun capturePendingFailedAuthentication(activity: Activity, onComplete: () -> Unit) {
+        val prefs = activity.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
+        val source = prefs.getString(KEY_PENDING_FAILURE_SOURCE, null)
+        if (source == null) { onComplete(); return }
+        if (ProtectionStore(activity).read().mode != ProtectionMode.ALARM_TRIGGERED) {
+            prefs.edit().remove(KEY_PENDING_FAILURE_SOURCE).remove(KEY_PENDING_FAILURE_AT).commit()
+            onComplete()
+            return
+        }
+        if (!prefs.edit().remove(KEY_PENDING_FAILURE_SOURCE).remove(KEY_PENDING_FAILURE_AT).commit()) {
+            recordFailure(activity.applicationContext, "camera_evidence_pending_failure_consume_failed", "Could not safely consume a queued device-credential failure capture")
+            onComplete()
+            return
+        }
+        capture(activity, "failed_" + source, authenticationSucceeded = false, onComplete = onComplete)
+    }
+
+    private fun capture(
+        activity: Activity,
+        trigger: String,
+        authenticationSucceeded: Boolean,
+        onComplete: (() -> Unit)? = null
+    ) {
         val app = activity.applicationContext
-        if (!isEnabled(app)) return
+        if (!isEnabled(app)) { onComplete?.invoke(); return }
         // Release the rear torch synchronously before opening the front camera.
         CameraFlashRuntime.stopBeforeCameraCapture()
         val permissionGranted = ContextCompat.checkSelfPermission(
             activity, Manifest.permission.CAMERA
         ) == PackageManager.PERMISSION_GRANTED
         val visible = isActivityVisible(activity)
-        if (!CameraEvidencePolicy.shouldCapture(true, permissionGranted, true, visible)) {
+        if (!CameraEvidencePolicy.shouldCapture(true, permissionGranted, authenticationSucceeded, visible, authenticationFailed = !authenticationSucceeded)) {
             recordFailure(app, if (!permissionGranted) "camera_evidence_permission_missing"
                 else "camera_evidence_activity_not_visible",
-                "Front-camera evidence was skipped; owner authentication remains successful")
+                "Front-camera evidence was skipped; authentication state was not changed")
+            onComplete?.invoke()
             return
         }
         if (!inFlight.compareAndSet(false, true)) {
             recordFailure(app, "camera_evidence_capture_busy", "A previous front-camera evidence capture is still completing")
+            onComplete?.invoke()
             return
         }
 
         val manager = app.getSystemService(CameraManager::class.java) ?: run {
             inFlight.set(false)
             recordFailure(app, "camera_evidence_camera_service_missing", "Android did not expose the camera system service")
+            onComplete?.invoke()
             return
         }
         val cameraId = runCatching {
@@ -82,6 +131,7 @@ internal object CameraEvidenceCapture {
         if (cameraId == null) {
             inFlight.set(false)
             recordFailure(app, "camera_evidence_front_camera_unavailable", "No front-facing camera was reported by Android")
+            onComplete?.invoke()
             return
         }
 
@@ -89,16 +139,18 @@ internal object CameraEvidenceCapture {
         if (characteristics == null) {
             inFlight.set(false)
             recordFailure(app, "camera_evidence_characteristics_unavailable", "Android did not return front-camera characteristics")
+            onComplete?.invoke()
             return
         }
         val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val sizes = runCatching { map?.getOutputSizes(ImageFormat.JPEG) }.getOrNull()
-        val size = sizes?.filter { it.width <= PREFERRED_WIDTH && it.height <= PREFERRED_HEIGHT }
-            ?.maxByOrNull { it.width.toLong() * it.height.toLong() }
-            ?: sizes?.minByOrNull { it.width.toLong() * it.height.toLong() }
+        // Select the largest JPEG stream advertised by this front camera.
+        // The vault encoder applies a bounded high-quality reduction only if needed.
+        val size = sizes?.maxByOrNull { it.width.toLong() * it.height.toLong() }
         if (size == null) {
             inFlight.set(false)
             recordFailure(app, "camera_evidence_jpeg_unavailable", "Front camera does not expose a JPEG output size")
+            onComplete?.invoke()
             return
         }
 
@@ -110,6 +162,7 @@ internal object CameraEvidenceCapture {
             inFlight.set(false)
             thread.quitSafely()
             recordFailure(app, "camera_evidence_reader_failed", "Android could not create a bounded JPEG image reader")
+            onComplete?.invoke()
             return
         }
 
@@ -134,10 +187,11 @@ internal object CameraEvidenceCapture {
             if (event != null) recordFailure(app, event, detail)
             inFlight.set(false)
             thread.quitSafely()
+            onComplete?.let { callback -> Handler(Looper.getMainLooper()).post { callback() } }
         }
 
         lifecycleObserver = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) {
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) {
                 activityVisible.set(false)
                 handler.post {
                     finish(
@@ -192,7 +246,7 @@ internal object CameraEvidenceCapture {
                 return@setOnImageAvailableListener
             }
             val entry = try {
-                runCatching { CameraEvidenceVault.save(app, boundedJpeg) }.getOrNull()
+                runCatching { CameraEvidenceVault.save(app, boundedJpeg, trigger) }.getOrNull()
             } finally {
                 boundedJpeg.fill(0)
             }
@@ -203,14 +257,14 @@ internal object CameraEvidenceCapture {
                     LocalEvidenceVault.recordAsync(
                         app,
                         "front_camera_evidence_saved",
-                        "id=${entry.id}; sha256=${entry.sha256}; bytes=${entry.sizeBytes}; trigger=successful_owner_authentication"
+                        "id=${entry.id}; sha256=${entry.sha256}; bytes=${entry.sizeBytes}; trigger=$trigger"
                     )
                 }
                 runCatching {
                     LocalTamperHistory.record(
                         app,
                         "front_camera_evidence_saved",
-                        "Encrypted front-camera photo saved after successful owner authentication; id=${entry.id}; sha256=${entry.sha256}"
+                        "Encrypted front-camera photo saved; trigger=$trigger; id=${entry.id}; sha256=${entry.sha256}"
                     )
                 }
                 notifyOwner(app, "Front-camera evidence saved securely.")
@@ -256,7 +310,7 @@ internal object CameraEvidenceCapture {
                                             if (aeModes?.contains(CaptureRequest.CONTROL_AE_MODE_ON) == true) {
                                                 set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
                                             }
-                                            set(CaptureRequest.JPEG_QUALITY, 85.toByte())
+                                            set(CaptureRequest.JPEG_QUALITY, 95.toByte())
                                             val sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
                                             val rotation = when (activity.windowManager.defaultDisplay.rotation) {
                                                 Surface.ROTATION_90 -> 90
@@ -320,7 +374,7 @@ internal object CameraEvidenceCapture {
         BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val sampleSize = CameraEvidencePolicy.decodeSampleSize(
-            bounds.outWidth, bounds.outHeight, PREFERRED_WIDTH, PREFERRED_HEIGHT
+            bounds.outWidth, bounds.outHeight, MAX_OUTPUT_WIDTH, MAX_OUTPUT_HEIGHT
         )
         val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
         val bitmap = runCatching {
@@ -329,8 +383,8 @@ internal object CameraEvidenceCapture {
         return try {
             val scale = minOf(
                 1f,
-                1280f / bitmap.width.coerceAtLeast(1),
-                720f / bitmap.height.coerceAtLeast(1)
+                MAX_OUTPUT_WIDTH.toFloat() / bitmap.width.coerceAtLeast(1),
+                MAX_OUTPUT_HEIGHT.toFloat() / bitmap.height.coerceAtLeast(1)
             )
             val resized = if (scale < 1f) {
                 Bitmap.createScaledBitmap(
@@ -341,7 +395,7 @@ internal object CameraEvidenceCapture {
                 )
             } else bitmap
             try {
-                for (quality in listOf(85, 75, 65, 55)) {
+                for (quality in listOf(95, 90, 85, 80, 75)) {
                     val output = ByteArrayOutputStream()
                     if (!resized.compress(Bitmap.CompressFormat.JPEG, quality, output)) continue
                     val bytes = output.toByteArray()
@@ -359,7 +413,7 @@ internal object CameraEvidenceCapture {
     private fun isActivityVisible(activity: Activity): Boolean =
         activity is androidx.lifecycle.LifecycleOwner &&
             (activity as androidx.lifecycle.LifecycleOwner).lifecycle.currentState
-                .isAtLeast(Lifecycle.State.STARTED) &&
+                .isAtLeast(Lifecycle.State.RESUMED) &&
             !activity.isFinishing &&
             (android.os.Build.VERSION.SDK_INT < 17 || !activity.isDestroyed)
 
