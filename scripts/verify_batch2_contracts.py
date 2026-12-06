@@ -105,6 +105,10 @@ checks = {
         "CameraFlashRuntime.stopActive()" in settings
         and "fun stopActive()" in flash_controller
         and "stopBeforeCameraCapture() = stopActive()" in flash_controller,
+    "CFA shutdown requests hardware OFF even when torch activation partially failed":
+        "if (id != null)" in flash_controller
+        and "cameraManager.setTorchMode(id, false)" in flash_controller
+        and "if (id != null && torchOn)" not in flash_controller,
     "optional flash failure remains independent of audio alarm":
         "Failure to access a flash unit never blocks or stops alarm audio" in alarm,
     "severe thermal status suppresses flash while preserving alarm audio":
