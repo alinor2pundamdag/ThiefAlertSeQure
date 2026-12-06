@@ -164,8 +164,8 @@ checks = {
     "dependency map and emergency recovery guide are available":
         "FEATURE DEPENDENCY MAP" in diagnostics and "showEmergencyRecoveryGuide" in diagnostics,
     "front-camera evidence gates success and failure events, restores CFA and requires a resumed Activity":
-        "CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this)" in dashboard
-        or "CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this@MainActivity)" in dashboard
+        ("CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this)" in dashboard
+         or "CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this@MainActivity)" in dashboard)
         and "OwnerAuthenticationCoordinator.complete(this, proof)" in dashboard
         and dashboard.index("OwnerAuthenticationCoordinator.complete(this, proof)") < dashboard.index("CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this@MainActivity)")
         and "CameraEvidenceCapture.captureAfterFailedAuthentication" in dashboard
