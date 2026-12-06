@@ -428,13 +428,7 @@ class MainActivity : FragmentActivity() {
         if (::setupSummary.isInitialized) setupSummary.text = SetupStatusSnapshot.read(this).dashboardSummary()
         render()
         dashboardBottomNavigation?.let { DashboardNavigation.updateSelection(it, DashboardNavigation.mainPage(this)) }
-        if (CameraEvidenceCapture.hasPendingFailedAuthentication(this)) {
-            CameraEvidenceCapture.capturePendingFailedAuthentication(this) {
-                if (!isFinishing && !isDestroyed) launchAutomaticOwnerAuthenticationIfNeeded()
-            }
-        } else {
-            launchAutomaticOwnerAuthenticationIfNeeded()
-        }
+        launchAutomaticOwnerAuthenticationIfNeeded()
         status.removeCallbacks(ticker)
         status.post(ticker)
     }
@@ -1142,12 +1136,21 @@ class MainActivity : FragmentActivity() {
             ) {
                 details.append(" Front-camera evidence capture is starting.")
             }
-            // Optional photo evidence runs only after a fresh successful proof and while this Activity is visible.
-            runCatching { CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this) }
-                .onFailure {
-                    LocalEvidenceVault.recordAsync(this, "camera_evidence_capture_failed", "Optional camera evidence failed safely: ${it.javaClass.simpleName}")
-                    LocalTamperHistory.record(this, "camera_evidence_capture_failed", "Optional camera evidence failed safely: ${it.javaClass.simpleName}")
-                }
+            // A queued device-credential failure is captured first, after this
+            // Activity is visible and owner authentication has completed. The
+            // successful-authentication photo follows; neither delays disarming.
+            val captureSuccessfulEvidence = {
+                runCatching { CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this@MainActivity) }
+                    .onFailure {
+                        LocalEvidenceVault.recordAsync(this@MainActivity, "camera_evidence_capture_failed", "Optional camera evidence failed safely: ${it.javaClass.simpleName}")
+                        LocalTamperHistory.record(this@MainActivity, "camera_evidence_capture_failed", "Optional camera evidence failed safely: ${it.javaClass.simpleName}")
+                    }
+            }
+            if (CameraEvidenceCapture.hasPendingFailedAuthentication(this)) {
+                CameraEvidenceCapture.capturePendingFailedAuthentication(this, captureSuccessfulEvidence)
+            } else {
+                captureSuccessfulEvidence()
+            }
         } else {
             syncProtectionMonitor(ProtectionStore(this).read())
         }
