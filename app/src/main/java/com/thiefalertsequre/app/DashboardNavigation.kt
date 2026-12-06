@@ -62,11 +62,13 @@ object DashboardNavigation {
                 tag = key
                 text = title
                 isAllCaps = false
-                setTextSize(10f)
+                setTextSize(11f)
                 minHeight = dp(activity, 48)
                 minWidth = 0
                 insetTop = 0
                 insetBottom = 0
+                insetLeft = 0
+                insetRight = 0
                 cornerRadius = dp(activity, 10)
                 setPadding(dp(activity, 2), 0, dp(activity, 2), 0)
                 setOnClickListener {
@@ -138,6 +140,6 @@ object DashboardNavigation {
         return shell
     }
 
-    private fun dp(activity: FragmentActivity, value: Int) =
-        (value * activity.resources.displayMetrics.density).toInt()
+    private fun dp(context: Context, value: Int) =
+        (value * context.resources.displayMetrics.density).toInt()
 }
