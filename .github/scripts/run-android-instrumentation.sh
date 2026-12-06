@@ -10,11 +10,17 @@ mkdir -p "$diagnostics_dir"
 # GitHub Actions job timeout or prevent diagnostics from being uploaded.
 adb() {
   local command_timeout="${ADB_COMMAND_TIMEOUT_SECONDS:-15}"
+  local adb_binary
   if [[ ! "$command_timeout" =~ ^[1-9][0-9]*$ ]]; then
     echo "::error::ADB_COMMAND_TIMEOUT_SECONDS must be a positive integer." >&2
     return 2
   fi
-  command timeout --foreground --signal=TERM --kill-after=5s "${command_timeout}s" command adb "$@"
+  adb_binary="$(type -P adb)"
+  if [[ -z "$adb_binary" ]]; then
+    echo "::error::ADB executable was not found on PATH." >&2
+    return 127
+  fi
+  command timeout --foreground --signal=TERM --kill-after=5s "${command_timeout}s" "$adb_binary" "$@"
 }
 
 # Wait for a stable ADB transport AND Android framework services. A boot-complete
