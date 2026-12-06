@@ -87,6 +87,15 @@ required = {
         and main.index("OwnerAuthenticationCoordinator.complete(this, proof)") < main.index("CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this@MainActivity)")
         and "Lifecycle.State.RESUMED" in camera_capture
         and "(authenticationSucceeded || authenticationFailed) && activityVisible" in camera_policy,
+    "queued failed Keyguard evidence is attempted immediately after MainActivity resumes and before the next owner-auth prompt":
+        "CameraEvidenceCapture.capturePendingFailedAuthentication(this, continueOwnerAuthentication)" in main
+        and main.index("CameraEvidenceCapture.capturePendingFailedAuthentication(this, continueOwnerAuthentication)")
+            < main.index("continueOwnerAuthentication()")
+        and "override fun onResume()" in main,
+    "photo detail Back returns to the in-Activity encrypted photo list before leaving Evidence":
+        "if (selectedId != null)" in (APP / "CameraEvidenceArchiveActivity.kt").read_text(encoding="utf-8")
+        and "selectedId = null" in (APP / "CameraEvidenceArchiveActivity.kt").read_text(encoding="utf-8")
+        and "Photo list and photo detail share one Activity" in (APP / "CameraEvidenceArchiveActivity.kt").read_text(encoding="utf-8"),
     "camera photos use Android Keystore AES-GCM and authenticated metadata":
         "AndroidKeyStore" in camera_vault and "AES/GCM/NoPadding" in camera_vault
         and "updateAAD(id.toByteArray" in camera_vault and "sha256" in camera_vault,
