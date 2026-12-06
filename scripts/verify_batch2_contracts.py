@@ -91,9 +91,14 @@ checks = {
         and "currentThermalStatus < android.os.PowerManager.THERMAL_STATUS_SEVERE" in settings,
     "torch ownership rejects superseded claims and stale starts":
         "return synchronized(this) { activeController === controller }" in flash_controller
+        and "CameraFlashRuntime.isOwner(this)" in flash_controller
         and "startGeneration != generation" in flash_controller
         and "startGeneration++" in flash_controller
         and "private val startLock = Any()" in flash_controller,
+    "CFA OFF and active-setting changes synchronously release the previous torch owner":
+        "CameraFlashRuntime.stopActive()" in settings
+        and "fun stopActive()" in flash_controller
+        and "stopBeforeCameraCapture() = stopActive()" in flash_controller,
     "optional flash failure remains independent of audio alarm":
         "Failure to access a flash unit never blocks or stops alarm audio" in alarm,
     "severe thermal status suppresses flash while preserving alarm audio":
