@@ -45,15 +45,18 @@ assert "activity is ThemeActivity" in app_source, "Theme preview must remain iso
 # Window transitions do not animate page changes implemented by changing child visibility.
 # Require the same short zoom motion to be wired into every in-Activity page selector.
 motion_source = (ROOT / "app/src/main/java/com/thiefalertsequre/app/NavigationMotion.kt").read_text()
-assert "view.scaleX = 0.965f" in motion_source and "view.scaleY = 0.965f" in motion_source
+assert "view.scaleX = 0.88f" in motion_source and "view.scaleY = 0.88f" in motion_source
 assert "scaleX(1f)" in motion_source and "scaleY(1f)" in motion_source
-assert "setDuration(90L)" in motion_source
+assert "setDuration(170L)" in motion_source
+assert "DecelerateInterpolator" in motion_source
 assert motion_source.index("changePage()") < motion_source.index("setDuration(90L)")
 assert "withEndAction" not in motion_source, "Navigation must never wait for animation completion before changing page content"
 assert "AppearanceStudioStore.reduceMotion" in motion_source
 
 dashboard_navigation = (ROOT / "app/src/main/java/com/thiefalertsequre/app/DashboardNavigation.kt").read_text()
 assert "val palette = ThemeStore.get(bar.context)" in dashboard_navigation
+assert "overridePendingTransition(R.anim.activity_zoom_open_enter, R.anim.activity_zoom_open_exit)" in dashboard_navigation
+assert "activity.finish()" not in dashboard_navigation
 assert "palette.primary" in dashboard_navigation and "palette.variant" in dashboard_navigation
 
 main_activity = (ROOT / "app/src/main/java/com/thiefalertsequre/app/MainActivity.kt").read_text()
@@ -62,6 +65,8 @@ assert "animate = true" in main_activity
 
 device_intelligence = (ROOT / "app/src/main/java/com/thiefalertsequre/app/DeviceIntelligenceActivity.kt").read_text()
 assert "NavigationMotion.zoom(host)" in device_intelligence
+assert "hasCompletedFirstResume" in device_intelligence
+assert "if (::root.isInitialized && hasCompletedFirstResume) render()" in device_intelligence
 assert "val palette = ThemeStore.get(this)" in device_intelligence
 
 settings_directory = (ROOT / "app/src/main/java/com/thiefalertsequre/app/SettingsDirectoryActivity.kt").read_text()
