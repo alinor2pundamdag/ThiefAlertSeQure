@@ -145,30 +145,29 @@ checks = {
     "emergency recovery guide explains camera evidence failure boundaries":
         "front-camera evidence is not saved" in diagnostics
         and "camera failure never reverses alarm disarm" in diagnostics,
-    "dashboard keeps the enlarged fixed-color shield above compact swipeable tabs":
-        "dp(136), dp(136)" in dashboard and "val navigationScroll = HorizontalScrollView" in dashboard
-        and dashboard.index("LIVE PROTECTION STATUS") < dashboard.index("val navigationScroll")
-        and "private fun navigationTab" in dashboard and "minHeight = dp(48)" in dashboard
-        and "contentDescription = \"Open $description\"" in dashboard
+    "dashboard keeps the enlarged shield above a fixed bottom navigation bar":
+        "dp(136), dp(136)" in dashboard and "val bottomNavigation" in dashboard
+        and dashboard.index("LIVE PROTECTION STATUS") < dashboard.index("val bottomNavigation")
+        and "shell.addView(bottomNavigation" in dashboard and "showDashboardPage" in dashboard
         and "Color.rgb(64, 177, 224)" in (APP / "ProtectionShieldView.kt").read_text(encoding="utf-8"),
-    "all nine owner-requested dashboard destinations are wired":
+    "five primary dashboard destinations are wired":
         all(token in dashboard for token in (
-            '"Bluetooth", "Bluetooth Settings"', '"Hardening", "Device Hardening and Reliability"',
-            '"Sounds / Flash", "Sounds and Flash Alert"', '"Auth / Evidence", "Authentication Evidence"',
-            '"Device Info", "Device Intelligence"', '"Appearance", "Appearance Studio"',
-            '"Tamper History", "Local Tamper History"', '"More", "More Settings"',
-            '"About", "About ThiefAlertSeQure"'
+            'addNavigationItem("Home")', 'addNavigationItem("Protect")',
+            'addNavigationItem("Devices")', 'addNavigationItem("Records")',
+            'addNavigationItem("Settings")'
         ))
-        and "Intent(this, AboutActivity::class.java)" in dashboard
-        and 'android:name=".AboutActivity"' in (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8"),
-    "dashboard tabs deep-link to sounds, protected tamper history, and more settings":
-        "SECTION_SOUNDS_FLASH" in dashboard and "LocalTamperHistoryActivity::class.java" in dashboard
-        and "SECTION_MORE" in dashboard and "sectionAnchors[section]" in settings
-        and "scroll.smoothScrollTo(0, target.top)" in settings,
-    "dashboard tab selection persists and restores a visible selected state":
-        "dashboard_navigation_v1" in dashboard and "selected_tab" in dashboard
-        and "refreshNavigationSelection()" in dashboard and "tab.isSelected = active" in dashboard
-        and 'tab.text = (if (active) "● " else "")' in dashboard,
+        and "Intent(this, DeviceIntelligenceActivity::class.java)" in dashboard
+        and "Intent(this, LocalTamperHistoryActivity::class.java)" in dashboard
+        and "Intent(this, SettingsDirectoryActivity::class.java)" in dashboard,
+    "Home and Protect use separate visible content ranges":
+        "val homeContentEnd = root.childCount" in dashboard
+        and "val isHomeContent = index < homeContentEnd" in dashboard
+        and "if (isHomeContent == !protectPage)" in dashboard,
+    "settings directory deep-links into isolated settings category screens":
+        "SettingsActivity.EXTRA_SECTION" in (APP / "SettingsDirectoryActivity.kt").read_text(encoding="utf-8")
+        and "root.removeAllViews()" in settings
+        and "selectedContent.forEach { root.addView(it) }" in settings
+        and "scroll.smoothScrollTo(0, target.top)" not in settings,
     "About screen exposes app identity and privacy destinations":
         "class AboutActivity" in (APP / "AboutActivity.kt").read_text(encoding="utf-8")
         and "Privacy & Data" in (APP / "AboutActivity.kt").read_text(encoding="utf-8")
@@ -201,10 +200,10 @@ checks = {
     "Terms acknowledgement is durably committed before reporting success":
         "PolicyAcknowledgementPolicy.TERMS_PREFS" in (APP / "AboutActivity.kt").read_text(encoding="utf-8")
         and ".commit()" in (APP / "AboutActivity.kt").read_text(encoding="utf-8"),
-    "dashboard tab selection persists and restores a visible selected state":
-        "dashboard_navigation_v1" in dashboard and "selected_tab" in dashboard
-        and "refreshNavigationSelection()" in dashboard and "tab.isSelected = active" in dashboard
-        and 'tab.text = (if (active) "● " else "")' in dashboard,
+    "settings directory exposes grouped searchable destinations":
+        'listOf("Protection", "Device", "Privacy")' in (APP / "SettingsDirectoryActivity.kt").read_text(encoding="utf-8")
+        and "Search settings" in (APP / "SettingsDirectoryActivity.kt").read_text(encoding="utf-8")
+        and "renderDestinations" in (APP / "SettingsDirectoryActivity.kt").read_text(encoding="utf-8"),
     "authentication and tamper evidence remain reachable from the owner-authentication section":
         "Review authentication & tamper evidence" in dashboard and "Intent(this, LocalTamperHistoryActivity::class.java)" in dashboard,
     "local tamper history is routed to its protected viewer":

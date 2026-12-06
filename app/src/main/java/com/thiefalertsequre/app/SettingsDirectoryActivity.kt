@@ -85,7 +85,7 @@ class SettingsDirectoryActivity : FragmentActivity() {
         })
         search = EditText(this).apply {
             hint = "Search settings"
-            singleLine = true
+            setSingleLine(true)
             textSize = 15f
             setTextColor(getColor(R.color.tas_text))
             setHintTextColor(getColor(R.color.tas_muted))
