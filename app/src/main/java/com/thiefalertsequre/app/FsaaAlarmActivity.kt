@@ -148,16 +148,13 @@ class FsaaAlarmActivity : Activity() {
         // Once Android has successfully unlocked the device, hand control to
         // the existing MainActivity owner-authentication flow. The dashboard
         // itself has no dismiss gesture, tap target, or credential input.
-        if (keyguardObserved && !keyguardDismissInFlight) handoffToOwnerAuthentication()
+        if (keyguardObserved) handoffToOwnerAuthentication()
     }
 
     private fun requestSystemAuthentication() {
         if (keyguardDismissInFlight || authHandoffStarted || !isAlarmActive()) return
         val keyguard = getSystemService(KeyguardManager::class.java)
-        // requestDismissKeyguard may immediately succeed for an unsecured or
-        // trusted device. Only a currently secure, credential-locked device can
-        // emit the one-shot owner-authentication proof used to stop this alarm.
-        if (!keyguard.isDeviceSecure || !keyguard.isDeviceLocked) {
+        if (!keyguard.isKeyguardLocked) {
             handoffToOwnerAuthentication()
             return
         }
@@ -165,9 +162,6 @@ class FsaaAlarmActivity : Activity() {
         keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
             override fun onDismissSucceeded() {
                 keyguardDismissInFlight = false
-                OwnerAuthenticationProofHandoff.publish(
-                    OwnerAuthenticationProof.fromKeyguardDismissal(this@FsaaAlarmActivity)
-                )
                 handoffToOwnerAuthentication()
             }
 
@@ -179,7 +173,6 @@ class FsaaAlarmActivity : Activity() {
             override fun onDismissError() {
                 keyguardDismissInFlight = false
                 LocalTamperHistory.record(this@FsaaAlarmActivity, "fsaa_system_auth_error", "Android could not present or complete Keyguard authentication; alarm remains active")
-                if (!keyguard.isKeyguardLocked) handoffToOwnerAuthentication()
             }
         })
     }
