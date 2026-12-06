@@ -105,7 +105,7 @@ class SettingsActivity : FragmentActivity() {
         if (granted) {
             if (CameraEvidenceCapture.setEnabled(this, true)) {
                 LocalTamperHistory.record(this, "camera_evidence_opted_in", "Owner enabled front-camera photo evidence after successful alarm authentication")
-                android.widget.Toast.makeText(this, "Front-camera evidence enabled. A photo is taken only after successful owner authentication.", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(this, "Front-camera evidence enabled. Photos may be captured after failed biometric attempts and successful owner authentication.", android.widget.Toast.LENGTH_LONG).show()
             } else {
                 CameraEvidenceCapture.setEnabled(this, false)
                 android.widget.Toast.makeText(this, "Android permission was granted, but the app could not save the evidence setting. The feature remains OFF.", android.widget.Toast.LENGTH_LONG).show()
@@ -646,7 +646,7 @@ class SettingsActivity : FragmentActivity() {
             "Front-camera photo evidence: ${when { !frontCameraAvailable -> "UNSUPPORTED"; cameraEvidenceEnabled && cameraPermissionGranted -> "ON"; cameraEvidenceEnabled -> "NEEDS CAMERA PERMISSION"; else -> "OFF" }} • $cameraEvidenceCount encrypted photos • integrity ${if (cameraEvidenceIntegrity) "VERIFIED" else "FAILED / UNKNOWN"}",
             12f, R.color.tas_muted
         ))
-        root.addView(action("Front-camera evidence after successful owner authentication: ${if (cameraEvidenceEnabled && cameraPermissionGranted) "ON" else "OFF / NEEDS SETUP"}") {
+        root.addView(action("Front-camera evidence after authentication attempts: ${if (cameraEvidenceEnabled && cameraPermissionGranted) "ON" else "OFF / NEEDS SETUP"}") {
             if (cameraEvidenceEnabled && cameraPermissionGranted) {
                 MaterialAlertDialogBuilder(this)
                     .setTitle("Disable front-camera evidence?")
@@ -663,7 +663,7 @@ class SettingsActivity : FragmentActivity() {
             } else {
                 MaterialAlertDialogBuilder(this)
                     .setTitle("Enable front-camera photo evidence?")
-                    .setMessage("After a successful owner PIN/password or supported strong-biometric verification disarms a latched alarm, ThiefAlertSeQure will take one still photo using the FRONT camera while this app is visible. Android will show its camera privacy indicator. CAMERA permission is requested only after you choose Enable. Photos are encrypted with an Android Keystore AES-GCM key, stored only on this device for up to 30 days (maximum 20 photos, 2 MiB each), and can be viewed, exported or deleted. No photo is taken on failed/cancelled authentication; no background camera service, microphone, or cloud upload is used. If camera access is unavailable, alarm disarming still succeeds.")
+                    .setMessage("After successful owner authentication, ThiefAlertSeQure takes one front-camera still while the app is visible. It also attempts a still after a failed biometric match while the authentication Activity remains visibly active. Incorrect Android device PIN/pattern/password attempts are detected through the Device Admin watch-login callback; because Android blocks background camera access while Keyguard owns the screen, that photo is queued and attempted only after the app becomes visible again. Device Admin must be active for device-credential failure callbacks. Cancelled prompts are not treated as failures. Android shows its camera privacy indicator. CAMERA permission is requested only after you choose Enable. The camera selects the largest JPEG output reported by the front camera and applies bounded high-quality compression for local storage. Photos use Android Keystore AES-GCM encryption, stay on this device for up to 30 days (maximum 20 photos, 5 MiB each), and can be viewed, exported or deleted. No background camera service, microphone, or cloud upload is used. If camera access is unavailable, authentication and alarm behavior remain unchanged.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Enable") { _, _ ->
                         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)) {
@@ -1291,79 +1291,7 @@ class SettingsActivity : FragmentActivity() {
     }
 
     private fun showCameraEvidenceArchive() {
-        val entries = runCatching { CameraEvidenceVault.entries(this) }.getOrDefault(emptyList())
-        if (entries.isEmpty()) {
-            val integrityHealthy = runCatching { CameraEvidenceVault.verifyIntegrity(this) }.getOrDefault(false)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Front-camera evidence")
-                .setMessage(if (integrityHealthy) {
-                    "No front-camera photos are stored. Enable the optional feature to capture one photo after successful owner authentication that disarms a latched alarm."
-                } else {
-                    "The encrypted photo vault failed its integrity check. No photo is being displayed or exported. Review local tamper history and preserve the app data for diagnosis."
-                })
-                .setPositiveButton("Close", null)
-                .showThemed(this)
-            return
-        }
-        val formatter = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
-        val labels = entries.map { entry ->
-            "${formatter.format(java.util.Date(entry.timestampEpochMs))} • ${entry.sizeBytes} bytes • SHA-256 ${entry.sha256.take(16)}…"
-        }.toTypedArray()
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Encrypted front-camera photos")
-            .setItems(labels) { _, index ->
-                val entry = entries[index]
-                ioExecutor.execute {
-                    val bytes = runCatching { CameraEvidenceVault.read(this, entry.id) }.getOrNull()
-                    runOnUiThread {
-                        if (bytes == null) {
-                            android.widget.Toast.makeText(this, "Photo failed its integrity check or is unavailable.", android.widget.Toast.LENGTH_LONG).show()
-                            return@runOnUiThread
-                        }
-                        val bitmap = try {
-                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                        } finally {
-                            // The vault returns authenticated plaintext for this
-                            // display operation only; do not retain the JPEG array.
-                            bytes.fill(0)
-                        }
-                        if (bitmap == null) {
-                            android.widget.Toast.makeText(this, "Photo could not be decoded; no plaintext buffer was retained.", android.widget.Toast.LENGTH_LONG).show()
-                            return@runOnUiThread
-                        }
-                        val image = ImageView(this).apply {
-                            contentDescription = "Encrypted front-camera evidence photo captured after successful owner authentication"
-                            setImageBitmap(bitmap)
-                            adjustViewBounds = true
-                            maxHeight = dp(440)
-                            scaleType = ImageView.ScaleType.FIT_CENTER
-                            setPadding(dp(8), dp(8), dp(8), dp(8))
-                        }
-                        val dialog = MaterialAlertDialogBuilder(this)
-                            .setTitle("Verified encrypted photo")
-                            .setMessage("Captured after successful owner authentication. SHA-256: ${entry.sha256}")
-                            .setView(image)
-                            .setNeutralButton("Export") { _, _ ->
-                                pendingCameraEvidenceExportId = entry.id
-                                exportCameraEvidence.launch("ThiefAlertSeQure-front-camera-${entry.timestampEpochMs}.jpg")
-                            }
-                            .setNegativeButton("Delete") { _, _ ->
-                                val deleted = runCatching { CameraEvidenceVault.delete(this, entry.id) }.getOrDefault(false)
-                                LocalEvidenceVault.recordAsync(this, "camera_evidence_deleted", "Owner deleted photo id=${entry.id}; success=$deleted")
-                                android.widget.Toast.makeText(this, if (deleted) "Photo deleted." else "Photo deletion could not be confirmed.", android.widget.Toast.LENGTH_LONG).show()
-                                render()
-                            }
-                            .setPositiveButton("Close", null)
-                            .showThemed(this)
-                        dialog.setOnDismissListener {
-                            image.setImageDrawable(null)
-                            runCatching { bitmap.recycle() }
-                        }
-                    }
-                }
-            }
-            .setNegativeButton("Close", null)
-            .showThemed(this)
+        startActivity(Intent(this, CameraEvidenceArchiveActivity::class.java))
     }
 
     private fun writeCameraEvidenceExport(uri: Uri, id: String) {

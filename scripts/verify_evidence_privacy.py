@@ -79,6 +79,10 @@ required = {
         and "CAMERA permission is requested only after you choose Enable" in settings,
     "photo capture is gated by successful authentication and a visible Activity":
         "CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this)" in main
+        and "captureAfterFailedAuthentication" in main
+        and "capturePendingFailedAuthentication" in main
+        and "onPasswordFailed" in (APP / "ThiefAlertAdminReceiver.kt").read_text(encoding="utf-8")
+        and "<watch-login />" in (ROOT / "app/src/main/res/xml/device_admin.xml").read_text(encoding="utf-8")
         and "OwnerAuthenticationCoordinator.complete(this, proof)" in main
         and main.index("OwnerAuthenticationCoordinator.complete(this, proof)") < main.index("CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this)")
         and "Lifecycle.State.STARTED" in camera_capture
@@ -87,7 +91,7 @@ required = {
         "AndroidKeyStore" in camera_vault and "AES/GCM/NoPadding" in camera_vault
         and "updateAAD(id.toByteArray" in camera_vault and "sha256" in camera_vault,
     "camera evidence has bounded retention, count, and image size":
-        "MAX_IMAGES = 20" in camera_policy and "MAX_IMAGE_BYTES = 2 * 1024 * 1024" in camera_policy
+        "MAX_IMAGES = 20" in camera_policy and "MAX_IMAGE_BYTES = 5 * 1024 * 1024" in camera_policy
         and "RETENTION_MS = 30L" in camera_policy,
     "camera evidence can be viewed, exported and deleted by the owner":
         "showCameraEvidenceArchive" in settings and "exportCameraEvidence.launch" in settings
@@ -95,6 +99,8 @@ required = {
     "camera privacy notice and policy explain the opt-in capture boundary":
         "front-camera photo evidence" in main and "CAMERA permission is requested only after that choice" in main
         and "explicitly enables front-camera photo evidence" in privacy
+        and "failed biometric match" in privacy
+        and "watch-login callback" in privacy
         and "camera_permission" in (ROOT / "app/src/main/java/com/thiefalertsequre/app/PermissionChangeMonitor.kt").read_text(encoding="utf-8"),
     "local event history is encrypted with purpose-bound Android Keystore AES-GCM":
         "LocalPreferenceCipher.encrypt(PURPOSE" in history

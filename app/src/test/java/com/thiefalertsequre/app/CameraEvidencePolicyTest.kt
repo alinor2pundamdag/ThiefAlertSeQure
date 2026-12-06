@@ -11,6 +11,8 @@ class CameraEvidencePolicyTest {
         assertFalse(CameraEvidencePolicy.shouldCapture(false, true, true, true))
         assertFalse(CameraEvidencePolicy.shouldCapture(true, false, true, true))
         assertFalse(CameraEvidencePolicy.shouldCapture(true, true, false, true))
+        assertTrue(CameraEvidencePolicy.shouldCapture(true, true, false, true, authenticationFailed = true))
+        assertFalse(CameraEvidencePolicy.shouldCapture(false, true, false, true, authenticationFailed = true))
         assertFalse(CameraEvidencePolicy.shouldCapture(true, true, true, false))
     }
 
@@ -36,13 +38,13 @@ class CameraEvidencePolicyTest {
 
     @Test fun jpegDownsamplingBoundsPortraitAndLandscapeDimensions() {
         assertEquals(1, CameraEvidencePolicy.decodeSampleSize(1280, 720, 1280, 720))
-        assertEquals(4, CameraEvidencePolicy.decodeSampleSize(4000, 3000, 1280, 720))
-        assertEquals(2, CameraEvidencePolicy.decodeSampleSize(1080, 2400, 1280, 720))
+        assertEquals(1, CameraEvidencePolicy.decodeSampleSize(4000, 3000, 3072, 2304))
+        assertEquals(1, CameraEvidencePolicy.decodeSampleSize(1080, 2400, 3072, 2304))
         assertEquals(1, CameraEvidencePolicy.decodeSampleSize(0, 720, 1280, 720))
     }
 
     @Test fun encryptedVaultBudgetAllowsOnlyBoundedStagingAndOrphans() {
-        assertTrue(CameraEvidencePolicy.isWithinStorageBudget(20, 20L * (2L * 1024L * 1024L + 64L)))
+        assertTrue(CameraEvidencePolicy.isWithinStorageBudget(20, 20L * (5L * 1024L * 1024L + 64L)))
         assertTrue(CameraEvidencePolicy.isWithinStorageBudget(21, CameraEvidencePolicy.MAX_TOTAL_STORAGE_BYTES))
         assertFalse(CameraEvidencePolicy.isWithinStorageBudget(22, CameraEvidencePolicy.MAX_TOTAL_STORAGE_BYTES))
         assertFalse(CameraEvidencePolicy.isWithinStorageBudget(1, CameraEvidencePolicy.MAX_TOTAL_STORAGE_BYTES + 1L))
