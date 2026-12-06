@@ -3,7 +3,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.Color
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -103,14 +102,13 @@ object ThemeStore {
  internal fun systemPalette(base:ThemePalette,night:Boolean):ThemePalette {
   val background=if(night) 0xFF080D16.toInt() else 0xFFF7F8FA.toInt()
   val surface=if(night) 0xFF121B29.toInt() else 0xFFFEFEFE.toInt()
-  val hsv=FloatArray(3)
-  Color.colorToHSV(base.primary,hsv)
+  val hsv=rgbToHsv(base.primary)
   hsv[2]=if(night) 0.82f else 0.46f
-  var accent=Color.HSVToColor(hsv)
+  var accent=hsvToRgb(hsv)
   if(night) {
    while(contrastRatio(accent,surface)<4.5 && hsv[2]<1f) {
     hsv[2]=(hsv[2]+0.02f).coerceAtMost(1f)
-    accent=Color.HSVToColor(hsv)
+    accent=hsvToRgb(hsv)
    }
   } else {
    while(contrastRatio(accent,surface)<4.5 && hsv[2]>0.08f) {
@@ -134,6 +132,42 @@ object ThemeStore {
    warning=if(night) 0xFFFFC66D.toInt() else 0xFF805000.toInt(),
    danger=if(night) 0xFFFF647C.toInt() else 0xFFA40019.toInt()
   )
+ }
+ private fun rgbToHsv(color:Int):FloatArray {
+  val red=((color shr 16) and 0xff)/255f
+  val green=((color shr 8) and 0xff)/255f
+  val blue=(color and 0xff)/255f
+  val maximum=maxOf(red,green,blue)
+  val minimum=minOf(red,green,blue)
+  val delta=maximum-minimum
+  val hue=when {
+   delta==0f -> 0f
+   maximum==red -> 60f*(((green-blue)/delta)%6f)
+   maximum==green -> 60f*(((blue-red)/delta)+2f)
+   else -> 60f*(((red-green)/delta)+4f)
+  }.let { if(it<0f) it+360f else it }
+  val saturation=if(maximum==0f) 0f else delta/maximum
+  return floatArrayOf(hue,saturation,maximum)
+ }
+ private fun hsvToRgb(hsv:FloatArray):Int {
+  val hue=((hsv[0]%360f)+360f)%360f
+  val saturation=hsv[1].coerceIn(0f,1f)
+  val value=hsv[2].coerceIn(0f,1f)
+  val chroma=value*saturation
+  val x=chroma*(1f-kotlin.math.abs((hue/60f)%2f-1f))
+  val m=value-chroma
+  val rgb=when {
+   hue<60f -> Triple(chroma,x,0f)
+   hue<120f -> Triple(x,chroma,0f)
+   hue<180f -> Triple(0f,chroma,x)
+   hue<240f -> Triple(0f,x,chroma)
+   hue<300f -> Triple(x,0f,chroma)
+   else -> Triple(chroma,0f,x)
+  }
+  val red=((rgb.first+m)*255f).toInt().coerceIn(0,255)
+  val green=((rgb.second+m)*255f).toInt().coerceIn(0,255)
+  val blue=((rgb.third+m)*255f).toInt().coerceIn(0,255)
+  return (0xFF shl 24) or (red shl 16) or (green shl 8) or blue
  }
  private fun contrastRatio(foreground:Int,background:Int):Double {
   fun channel(value:Int):Double {
