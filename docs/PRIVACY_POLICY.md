@@ -8,7 +8,9 @@
 
 # ThiefAlertSeQure Privacy Policy
 
-**Effective date:** 17 November 2026
+**Effective date:** 7 December 2026
+
+**Current in-app Privacy Notice version:** 6
 
 ## 1. Overview
 
