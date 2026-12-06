@@ -36,6 +36,7 @@ internal object CameraEvidenceCapture {
     private const val PENDING_PREFS = "camera_evidence_settings"
     private const val KEY_PENDING_FAILURE_SOURCE = "pending_failed_auth_source"
     private const val KEY_PENDING_FAILURE_AT = "pending_failed_auth_at"
+    private const val KEY_PENDING_FAILURE_COUNT = "pending_failed_auth_count"
     private val inFlight = AtomicBoolean(false)
 
     fun isEnabled(context: Context): Boolean = runCatching {
@@ -62,9 +63,15 @@ internal object CameraEvidenceCapture {
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
             ProtectionStore(context).read().mode != ProtectionMode.ALARM_TRIGGERED
         ) return
-        context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE).edit()
+        val prefs = context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
+        val nextCount = maxOf(
+            prefs.getInt(KEY_PENDING_FAILURE_COUNT, 0) + 1,
+            failedAttempts.coerceAtLeast(1)
+        )
+        prefs.edit()
             .putString(KEY_PENDING_FAILURE_SOURCE, "device_credential")
             .putLong(KEY_PENDING_FAILURE_AT, System.currentTimeMillis())
+            .putInt(KEY_PENDING_FAILURE_COUNT, nextCount)
             .commit()
     }
 
@@ -76,17 +83,23 @@ internal object CameraEvidenceCapture {
         val prefs = activity.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
         val source = prefs.getString(KEY_PENDING_FAILURE_SOURCE, null)
         if (source == null) { onComplete(); return }
-        if (ProtectionStore(activity).read().mode != ProtectionMode.ALARM_TRIGGERED) {
-            prefs.edit().remove(KEY_PENDING_FAILURE_SOURCE).remove(KEY_PENDING_FAILURE_AT).commit()
+        val pendingAt = prefs.getLong(KEY_PENDING_FAILURE_AT, 0L)
+        val now = System.currentTimeMillis()
+        if (pendingAt <= 0L || now < pendingAt || now - pendingAt > 10L * 60L * 1000L) {
+            prefs.edit().remove(KEY_PENDING_FAILURE_SOURCE).remove(KEY_PENDING_FAILURE_AT)
+                .remove(KEY_PENDING_FAILURE_COUNT).commit()
+            recordFailure(activity.applicationContext, "camera_evidence_pending_failure_expired", "Queued device-credential failure evidence expired before the app became visible")
             onComplete()
             return
         }
-        if (!prefs.edit().remove(KEY_PENDING_FAILURE_SOURCE).remove(KEY_PENDING_FAILURE_AT).commit()) {
+        val failureCount = prefs.getInt(KEY_PENDING_FAILURE_COUNT, 1).coerceAtLeast(1)
+        if (!prefs.edit().remove(KEY_PENDING_FAILURE_SOURCE).remove(KEY_PENDING_FAILURE_AT)
+                .remove(KEY_PENDING_FAILURE_COUNT).commit()) {
             recordFailure(activity.applicationContext, "camera_evidence_pending_failure_consume_failed", "Could not safely consume a queued device-credential failure capture")
             onComplete()
             return
         }
-        capture(activity, "failed_" + source, authenticationSucceeded = false, onComplete = onComplete)
+        capture(activity, "failed_" + source + "_attempts_" + failureCount, authenticationSucceeded = false, onComplete = onComplete)
     }
 
     private fun capture(
