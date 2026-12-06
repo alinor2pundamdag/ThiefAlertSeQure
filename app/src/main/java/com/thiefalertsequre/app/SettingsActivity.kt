@@ -1562,7 +1562,7 @@ class SettingsActivity : FragmentActivity() {
             android.widget.Toast.makeText(this, "No compatible flashlight hardware is available on this device.", android.widget.Toast.LENGTH_LONG).show()
             return
         }
-        if (!controller.start()) {
+        if (!controller.start(allowOutsideAlarm = true)) {
             android.widget.Toast.makeText(this, "Android could not start the flashlight. Another camera app, thermal limit, or OEM policy may be using it.", android.widget.Toast.LENGTH_LONG).show()
             return
         }
