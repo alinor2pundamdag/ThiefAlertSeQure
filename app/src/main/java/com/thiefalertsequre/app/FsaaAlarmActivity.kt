@@ -5,6 +5,8 @@ import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.webkit.WebResourceRequest
@@ -20,6 +22,37 @@ class FsaaAlarmActivity : Activity() {
     private var keyguardObserved = false
     private var authHandoffStarted = false
     private var dashboardWebView: WebView? = null
+    private var keyguardDismissInFlight = false
+
+    private val authGestureDetector by lazy {
+        GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDoubleTap(e: MotionEvent?): Boolean {
+                requestSystemAuthentication()
+                return true
+            }
+
+            override fun onFling(
+                e1: MotionEvent?,
+                e2: MotionEvent?,
+                velocityX: Float,
+                velocityY: Float
+            ): Boolean {
+                if (e1 != null && e2 != null &&
+                    e1.y - e2.y >= 72f * resources.displayMetrics.density &&
+                    kotlin.math.abs(velocityY) >= 350f
+                ) {
+                    requestSystemAuthentication()
+                    return true
+                }
+                return false
+            }
+        })
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        authGestureDetector.onTouchEvent(event)
+        return super.dispatchTouchEvent(event)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,13 +122,9 @@ class FsaaAlarmActivity : Activity() {
                     WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             )
         }
-        // Pass touch input through to Android Keyguard so its swipe, under-display
-        // fingerprint, and PIN/pattern/password UI remain usable. The FSAA surface
-        // itself has no tap, double-tap, swipe-to-dismiss, or credential handler.
-        window.addFlags(
-            WindowManager.LayoutParams.FLAG_FULLSCREEN or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        )
+        // Keep the presentation visible and touch-aware only for explicit
+        // system-auth gestures. No touch can dismiss the alarm or close this Activity.
+        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = (
             View.SYSTEM_UI_FLAG_FULLSCREEN or
@@ -119,14 +148,43 @@ class FsaaAlarmActivity : Activity() {
         // Once Android has successfully unlocked the device, hand control to
         // the existing MainActivity owner-authentication flow. The dashboard
         // itself has no dismiss gesture, tap target, or credential input.
-        if (keyguardObserved) {
-            authHandoffStarted = true
-            startActivity(
-                Intent(this, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                }
-            )
+        if (keyguardObserved) handoffToOwnerAuthentication()
+    }
+
+    private fun requestSystemAuthentication() {
+        if (keyguardDismissInFlight || authHandoffStarted || !isAlarmActive()) return
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (!keyguard.isKeyguardLocked) {
+            handoffToOwnerAuthentication()
+            return
         }
+        keyguardDismissInFlight = true
+        keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+            override fun onDismissSucceeded() {
+                keyguardDismissInFlight = false
+                handoffToOwnerAuthentication()
+            }
+
+            override fun onDismissCancelled() {
+                keyguardDismissInFlight = false
+                LocalTamperHistory.record(this@FsaaAlarmActivity, "fsaa_system_auth_cancelled", "Owner cancelled Android Keyguard authentication; alarm presentation remains active")
+            }
+
+            override fun onDismissError() {
+                keyguardDismissInFlight = false
+                LocalTamperHistory.record(this@FsaaAlarmActivity, "fsaa_system_auth_error", "Android could not present or complete Keyguard authentication; alarm remains active")
+            }
+        })
+    }
+
+    private fun handoffToOwnerAuthentication() {
+        if (authHandoffStarted || !isAlarmActive()) return
+        authHandoffStarted = true
+        startActivity(
+            Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+        )
     }
 
     private fun isAlarmActive(): Boolean =
