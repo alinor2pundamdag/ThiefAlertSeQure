@@ -65,7 +65,7 @@ if "AndroidDeviceCompatibility.open(this, Intent(Settings.ACTION_BLUETOOTH_SETTI
     errors.append("BluetoothCenterActivity must provide a fallback for Bluetooth Settings navigation")
 
 device_activity = (APP / "DeviceIntelligenceActivity.kt").read_text(encoding="utf-8")
-for required in ("Not needed — optional A2 is OFF", "Not needed — optional dashboard is OFF", "optional owner-initiated API 36 capability query"):
+for required in ("Not needed — optional A2 is OFF", "FSAA is fixed ON", "optional owner-initiated API 36 capability query"):
     if required not in device_activity:
         errors.append("DeviceIntelligenceActivity missing optional-feature context: " + required)
 
@@ -148,8 +148,12 @@ if (
 main_activity = (APP / "MainActivity.kt").read_text(encoding="utf-8")
 if "device_credential_launch_failed" not in main_activity:
     errors.append("Device credential launch failures must be handled without terminating the active alarm")
-if "Android access not granted" not in settings_activity or "Open access settings" not in settings_activity:
-    errors.append("Optional full-screen dashboard toggle must disclose missing Android access and provide a settings route")
+if (
+    "requestFullScreenIntentAccess()" not in main_activity
+    or "Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT" not in main_activity
+    or "Android has not granted full-screen notification access" not in main_activity
+):
+    errors.append("Fixed FSAA must disclose Android full-screen access status and provide a guarded Settings route")
 
 main_activity = (APP / "MainActivity.kt").read_text(encoding="utf-8")
 if "minHeight = dp(46)" in main_activity:
@@ -176,12 +180,20 @@ for required in (
         errors.append("SetupStatusActivity missing safe action/inset contract: " + required)
 
 full_screen_policy = (APP / "FullScreenSetupStatusPolicy.kt").read_text(encoding="utf-8")
-if "!ownerEnabledDashboard" not in full_screen_policy or "SetupState.NEUTRAL" not in full_screen_policy:
-    errors.append("Full-screen intent access must remain optional until the owner enables the dashboard")
+if (
+    "sdkInt < 34" not in full_screen_policy
+    or "systemAccessGranted" not in full_screen_policy
+    or "SetupState.ACTION_REQUIRED" not in full_screen_policy
+    or "fixed ON" not in full_screen_policy
+):
+    errors.append("Full-screen setup status must reflect fixed-ON FSAA and Android-controlled access")
 
 setup_snapshot = (APP / "SetupStatusSnapshot.kt").read_text(encoding="utf-8")
-if "FullScreenSetupStatusPolicy.evaluate" not in setup_snapshot:
-    errors.append("Setup status must use the owner-aware full-screen access policy")
+if (
+    "FullScreenSetupStatusPolicy.evaluate(Build.VERSION.SDK_INT,fullScreenAccess)" not in setup_snapshot
+    or "dashboardEnabled" in setup_snapshot
+):
+    errors.append("Setup status must evaluate fixed FSAA access without a removed owner toggle")
 
 setup_activity = (APP / "SetupStatusActivity.kt").read_text(encoding="utf-8")
 if "item.state == SetupState.ACTION_REQUIRED || item.state == SetupState.UNKNOWN" not in setup_activity:
