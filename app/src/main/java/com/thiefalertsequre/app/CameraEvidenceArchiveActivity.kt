@@ -121,7 +121,7 @@ class CameraEvidenceArchiveActivity : FragmentActivity() {
         entries.forEach { entry ->
             val triggerLabel = when {
                 entry.trigger.contains("device_credential") -> "Failed device PIN / pattern / password"
-                entry.trigger.contains("biometric") -> "Failed biometric authentication"
+                entry.trigger.contains("biometric") -> "Failed in-app biometric authentication"
                 else -> "Successful owner authentication"
             }
             val card = MaterialCardView(this).apply {
@@ -162,7 +162,7 @@ class CameraEvidenceArchiveActivity : FragmentActivity() {
         addText(root, "Verified encrypted photo", 24f, palette.text, true)
         val triggerLabel = when {
             entry.trigger.contains("device_credential") -> "Failed device PIN / pattern / password"
-            entry.trigger.contains("biometric") -> "Failed biometric authentication"
+            entry.trigger.contains("biometric") -> "Failed in-app biometric authentication"
             else -> "Successful owner authentication"
         }
         addText(root, triggerLabel, 13f, palette.primary, true)
