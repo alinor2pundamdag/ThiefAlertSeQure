@@ -232,35 +232,17 @@ class SettingsActivity : FragmentActivity() {
         root.addView(alarmPresentationHeading)
         root.addView(space(8))
         root.addView(text(
-            "Choose whether ThiefAlertSeQure may show its own alarm dashboard over the Android lock screen and wake the display. OFF keeps the native Android lock screen in front; the alarm service, sound, countdown, and device lock continue independently.",
+            "The FSAA lock-screen presentation is fixed ON during an active alarm. It replaces the normal app dashboard only for the alarm display; the main app remains available for owner verification and settings. Android still controls whether a full-screen alarm can appear over the lock screen. A secure device PIN, pattern or password remains enforced by Android; this presentation cannot bypass system authentication.",
             13f, R.color.tas_muted
         ))
-        val alarmDisplayPrefs = getSharedPreferences(MainActivity.ALARM_DISPLAY_PREFS, MODE_PRIVATE)
-        val showAlarmScreenOverLockScreen = SafePreferences.boolean(alarmDisplayPrefs, MainActivity.KEY_SHOW_ALARM_SCREEN_OVER_LOCKSCREEN, false)
         val fullScreenAccessGranted = Build.VERSION.SDK_INT < 34 ||
             getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()
-        val dashboardStateLabel = when {
-            !showAlarmScreenOverLockScreen -> "OFF"
-            fullScreenAccessGranted -> "ON"
-            else -> "ON — Android access not granted"
+        val fsaaStateLabel = if (fullScreenAccessGranted) {
+            "FSAA PRESENTATION: FIXED ON • ANDROID ACCESS AVAILABLE"
+        } else {
+            "FSAA PRESENTATION: FIXED ON • ANDROID FULL-SCREEN ACCESS REQUIRED"
         }
-        root.addView(action("Full-screen app alarm dashboard: $dashboardStateLabel") {
-            val enabled = !SafePreferences.boolean(alarmDisplayPrefs, MainActivity.KEY_SHOW_ALARM_SCREEN_OVER_LOCKSCREEN, false)
-            alarmDisplayPrefs.edit()
-                .putBoolean(MainActivity.KEY_SHOW_ALARM_SCREEN_OVER_LOCKSCREEN, enabled)
-                .apply()
-            if (enabled && Build.VERSION.SDK_INT >= 34 &&
-                !getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()
-            ) {
-                MaterialAlertDialogBuilder(this)
-                    .setTitle("Android access required")
-                    .setMessage("The optional dashboard is enabled in the app, but Android has not granted full-screen intent access. The normal alarm notification and sound remain available.")
-                    .setNegativeButton("Later", null)
-                    .setPositiveButton("Open access settings") { _, _ -> openFullScreenIntentSettings() }
-                    .showThemed(this)
-            }
-            render()
-        })
+        root.addView(text(fsaaStateLabel, 13f, R.color.tas_primary, true))
         root.addView(space(10))
         val soundsFlashHeading = text("ALARM FLASH ALERT", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_SOUNDS_FLASH] = soundsFlashHeading

@@ -1,13 +1,12 @@
 package com.thiefalertsequre.app
 
 /**
- * Full-screen alarm presentation is an explicit local opt-in and remains subject
- * to Android's separate USE_FULL_SCREEN_INTENT access on API 34+.
+ * FSAA is the fixed alarm presentation. Android 14+ still controls whether
+ * the app is allowed to launch it as a full-screen notification.
  */
 object AlarmPresentationPolicy {
     fun shouldUseFullScreenIntent(
-        ownerEnabledDashboard: Boolean,
         sdkInt: Int,
         systemAccessGranted: Boolean
-    ): Boolean = ownerEnabledDashboard && (sdkInt < 34 || systemAccessGranted)
+    ): Boolean = sdkInt < 34 || systemAccessGranted
 }

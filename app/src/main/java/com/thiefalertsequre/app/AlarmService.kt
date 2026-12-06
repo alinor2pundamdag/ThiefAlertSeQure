@@ -400,12 +400,15 @@ class AlarmService : Service() {
             this, 42, openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val dashboardPrefs = getSharedPreferences(MainActivity.ALARM_DISPLAY_PREFS, MODE_PRIVATE)
-        val dashboardEnabled = SafePreferences.boolean(
-            dashboardPrefs, MainActivity.KEY_SHOW_ALARM_SCREEN_OVER_LOCKSCREEN, false
-        )
         val fullScreenAccessGranted = Build.VERSION.SDK_INT < 34 ||
             getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+        val fsaaIntent = Intent(this, FsaaAlarmActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val fsaaPendingIntent = PendingIntent.getActivity(
+            this, 43, fsaaIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val builder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_notification_shield)
             .setLargeIcon(android.graphics.BitmapFactory.decodeResource(resources, R.drawable.app_logo))
@@ -422,13 +425,10 @@ class AlarmService : Service() {
             .setOngoing(true)
             .setAutoCancel(false)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        if (AlarmPresentationPolicy.shouldUseFullScreenIntent(
-                dashboardEnabled, Build.VERSION.SDK_INT, fullScreenAccessGranted
-            )
-        ) {
-            // This is the optional, owner-enabled dashboard only. If Android 14+
-            // access is denied, retain the normal alarm notification fallback.
-            builder.setFullScreenIntent(contentIntent, true)
+        if (AlarmPresentationPolicy.shouldUseFullScreenIntent(Build.VERSION.SDK_INT, fullScreenAccessGranted)) {
+            // The fixed FSAA presentation is separate from the app dashboard and owner-auth flow.
+            // Android 14+ may deny full-screen access; the ongoing alarm notification remains fallback.
+            builder.setFullScreenIntent(fsaaPendingIntent, true)
         }
         return builder.build()
     }

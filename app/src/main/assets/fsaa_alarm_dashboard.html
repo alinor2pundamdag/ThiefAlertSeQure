@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>ThiefAlertSeQure FSAA</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:#fff;font-family:Inter,Roboto,"Arial",sans-serif;user-select:none;-webkit-user-select:none}
+body{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;position:relative;animation:darkPulse 4.5s ease-in-out infinite}
+@keyframes darkPulse{0%,100%{background:#000}50%{background:#20232a}}
+.ambient{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at center,rgba(255,255,255,.025),rgba(0,0,0,.72));z-index:1}
+.stack{position:relative;z-index:2;width:min(100%,460px);padding:22px 20px 28px;display:flex;flex-direction:column;align-items:center;text-align:center;transform:translateY(-10px)}
+.wave{font-family:Roboto,Arial,sans-serif;font-weight:900;background:linear-gradient(90deg,#ff9f43 0%,#ffd32a 14%,#0be881 28%,#00d8d6 42%,#3c40c6 56%,#a55eea 70%,#ff5e7e 85%,#ff9f43 100%);background-size:300% 100%;background-clip:text;-webkit-background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:wave 4.2s linear infinite;filter:drop-shadow(0 2px 0 #000) drop-shadow(0 4px 6px #000) drop-shadow(0 0 12px rgba(255,159,67,.35)) drop-shadow(0 0 18px rgba(0,216,214,.3))}
+@keyframes wave{from{background-position:0 50%}to{background-position:300% 50%}}
+.brand{font-size:clamp(15px,4.6vw,20px);line-height:1.24;letter-spacing:.04em;text-transform:uppercase;margin:0 0 13px}
+.badge{display:inline-flex;align-items:center;gap:9px;padding:9px 16px;margin-bottom:15px;border:1px solid rgba(255,255,255,.18);border-radius:999px;background:rgba(8,9,13,.9);box-shadow:0 6px 22px rgba(0,0,0,.9),0 0 16px rgba(0,216,214,.16),inset 0 1px rgba(255,255,255,.12);backdrop-filter:blur(8px)}
+.dot{width:8px;height:8px;flex:none;border-radius:50%;background:#f43f5e;box-shadow:0 0 0 0 rgba(244,63,94,.7);animation:ping 1.5s cubic-bezier(0,0,.2,1) infinite}
+@keyframes ping{75%,100%{transform:scale(2);opacity:0}}
+.badge-text{font-size:clamp(10px,3vw,14px);line-height:1.2;letter-spacing:.035em;font-weight:800}
+.shield{position:relative;width:min(54vw,2in);height:min(81vw,3in);min-height:210px;max-height:390px;display:flex;align-items:center;justify-content:center;flex:none}
+.aura{position:absolute;inset:-12%;border-radius:50% 50% 50% 50%/38% 38% 62% 62%;background:conic-gradient(#ff1744 0 36deg,#ff6d00 36deg 72deg,#ffd600 72deg 108deg,#76ff03 108deg 144deg,#00e676 144deg 180deg,#00e5ff 180deg 216deg,#2979ff 216deg 252deg,#651fff 252deg 288deg,#d500f9 288deg 324deg,#f50057 324deg);filter:blur(18px) saturate(1.45);opacity:.94;animation:aura 2.6s ease-in-out infinite alternate}
+@keyframes aura{from{transform:scale(.96);opacity:.86;filter:blur(16px) saturate(1.35)}to{transform:scale(1.05);opacity:1;filter:blur(22px) saturate(1.6)}}
+.shield-svg{position:relative;width:100%;height:100%;z-index:2;filter:drop-shadow(0 0 10px rgba(0,229,255,.45)) drop-shadow(0 8px 14px rgba(0,0,0,.92))}
+.icon{position:absolute;z-index:3;top:47.5%;left:50%;transform:translate(-50%,-50%);width:38%;aspect-ratio:1;border-radius:23%;background:radial-gradient(circle at top,#1b2234,#090c14 68%,#040508);border:1.5px solid rgba(255,255,255,.28);box-shadow:0 10px 24px rgba(0,0,0,.96),0 0 18px rgba(0,229,255,.28),inset 0 1px rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.icon img{width:100%;height:100%;object-fit:contain;padding:7%}
+@media(max-height:560px){.stack{transform:scale(.78);padding:4px}.brand{margin-bottom:7px}.badge{margin-bottom:7px}}
+@media(min-width:700px){.stack{transform:scale(1.08)}}
+</style>
+</head>
+<body>
+<div class="ambient" aria-hidden="true"></div>
+<main class="stack">
+<h1 class="wave brand">THIS PHONE IS BY THIEFALERTSEQURE DEVELOPED BY ALINOR PUNDAMDAG</h1>
+<div class="badge"><span class="dot"></span><span class="wave badge-text">Only The Owner Can Stop The Alarm</span></div>
+<div class="shield" role="img" aria-label="ThiefAlertSeQure security shield">
+<div class="aura"></div>
+<svg class="shield-svg" viewBox="0 0 200 300" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+<linearGradient id="shieldLoop" x1="50%" y1="0%" x2="50%" y2="100%">
+<stop offset="0" stop-color="#ff1744"/><stop offset=".1" stop-color="#ff6d00"/><stop offset=".2" stop-color="#ffd600"/><stop offset=".3" stop-color="#76ff03"/><stop offset=".4" stop-color="#00e676"/><stop offset=".5" stop-color="#00e5ff"/><stop offset=".6" stop-color="#2979ff"/><stop offset=".7" stop-color="#651fff"/><stop offset=".8" stop-color="#d500f9"/><stop offset=".9" stop-color="#f50057"/><stop offset="1" stop-color="#ff1744"/>
+<animate attributeName="y1" values="0%;100%;0%" dur="3.4s" repeatCount="indefinite"/>
+</linearGradient>
+<linearGradient id="innerAccent" x1="50%" y1="0%" x2="50%" y2="100%">
+<stop offset="0" stop-color="#00e5ff"/><stop offset=".5" stop-color="#ffd600"/><stop offset="1" stop-color="#f50057"/>
+<animate attributeName="x1" values="50%;0%;50%" dur="4s" repeatCount="indefinite"/>
+</linearGradient>
+<radialGradient id="core" cx="50%" cy="42%" r="65%"><stop offset="0" stop-color="#1e2433"/><stop offset=".55" stop-color="#0c0f17"/><stop offset="1" stop-color="#030407"/></radialGradient>
+<pattern id="grid" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M12 0H0V12" fill="none" stroke="rgba(255,255,255,.05)" stroke-width=".8"/></pattern>
+<clipPath id="inner"><path d="M100 22C133 38 165 44 177 47V141C177 205 139 251 100 276C61 251 23 205 23 141V47C35 44 67 38 100 22Z"/></clipPath>
+</defs>
+<path d="M100 10C138 28 174 34 188 37V142C188 214 146 264 100 290C54 264 12 214 12 142V37C26 34 62 28 100 10Z" fill="url(#core)" stroke="url(#shieldLoop)" stroke-width="8" stroke-linejoin="round"/>
+<g clip-path="url(#inner)">
+<rect x="10" y="10" width="180" height="285" fill="url(#grid)"/>
+<path d="M100 22C133 38 165 44 177 47V141C177 205 139 251 100 276C61 251 23 205 23 141V47C35 44 67 38 100 22Z" fill="none" stroke="url(#innerAccent)" stroke-width="1.6"/>
+<path d="M52 54Q100 32 148 54M100 24V76" fill="none" stroke="url(#innerAccent)" stroke-width="1.8" stroke-linecap="round"/>
+<circle cx="100" cy="48" r="4.5" fill="#0b0e16" stroke="url(#shieldLoop)" stroke-width="1.8"/>
+<path d="M32 62L56 76L44 88M168 62L144 76L156 88M24 126H39M24 158H39M161 126H176M161 158H176M100 212V268M64 218L100 244L136 218M76 238L100 256L124 238" fill="none" stroke="url(#innerAccent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<g fill="rgba(255,255,255,.4)"><circle cx="32" cy="48" r="2.3"/><circle cx="168" cy="48" r="2.3"/><circle cx="34" cy="142" r="2.2"/><circle cx="166" cy="142" r="2.2"/><circle cx="100" cy="264" r="2.6"/></g>
+</g>
+</svg>
+<div class="icon"><img src="file:///android_res/drawable-nodpi/app_logo.png" alt="ThiefAlertSeQure app icon"></div>
+</div>
+</main>
+</body>
+</html>

@@ -452,15 +452,17 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun applyAlarmWindowPolicy() {
-        val showOverLockScreen = SafePreferences.boolean(getSharedPreferences(ALARM_DISPLAY_PREFS, MODE_PRIVATE), KEY_SHOW_ALARM_SCREEN_OVER_LOCKSCREEN, false)
+        // The normal app dashboard must never become the lock-screen alarm UI.
+        // The dedicated FSAA activity owns that presentation while an alarm is latched.
         if (Build.VERSION.SDK_INT >= 27) {
-            setShowWhenLocked(showOverLockScreen)
-            setTurnScreenOn(showOverLockScreen)
+            setShowWhenLocked(false)
+            setTurnScreenOn(false)
         } else {
             @Suppress("DEPRECATION")
-            val flags = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-            if (showOverLockScreen) window.addFlags(flags) else window.clearFlags(flags)
+            window.clearFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            )
         }
     }
 
