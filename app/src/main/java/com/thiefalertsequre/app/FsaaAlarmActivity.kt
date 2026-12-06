@@ -40,13 +40,7 @@ class FsaaAlarmActivity : Activity() {
                     return true
                 }
                 return false
-            }
-
-            override fun onDoubleTap(e: MotionEvent): Boolean {
-                requestSystemAuthentication()
-                return true
-            }
-        })
+            }        })
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
