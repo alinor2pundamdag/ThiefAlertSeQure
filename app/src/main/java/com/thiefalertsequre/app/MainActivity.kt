@@ -428,7 +428,15 @@ class MainActivity : FragmentActivity() {
         if (::setupSummary.isInitialized) setupSummary.text = SetupStatusSnapshot.read(this).dashboardSummary()
         render()
         dashboardBottomNavigation?.let { DashboardNavigation.updateSelection(it, DashboardNavigation.mainPage(this)) }
-        launchAutomaticOwnerAuthenticationIfNeeded()
+        // Device Admin can report a failed Keyguard credential while Android owns
+        // the lock screen. Defer camera access until this Activity is RESUMED, then
+        // attempt the queued failure photo before opening another biometric prompt.
+        val continueOwnerAuthentication = { launchAutomaticOwnerAuthenticationIfNeeded() }
+        if (CameraEvidenceCapture.hasPendingFailedAuthentication(this)) {
+            CameraEvidenceCapture.capturePendingFailedAuthentication(this, continueOwnerAuthentication)
+        } else {
+            continueOwnerAuthentication()
+        }
         status.removeCallbacks(ticker)
         status.post(ticker)
     }
