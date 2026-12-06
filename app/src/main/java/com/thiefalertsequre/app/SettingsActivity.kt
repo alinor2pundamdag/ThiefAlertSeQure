@@ -104,7 +104,7 @@ class SettingsActivity : FragmentActivity() {
     ) { granted ->
         if (granted) {
             if (CameraEvidenceCapture.setEnabled(this, true)) {
-                LocalTamperHistory.record(this, "camera_evidence_opted_in", "Owner enabled front-camera photo evidence after successful alarm authentication")
+                LocalTamperHistory.record(this, "camera_evidence_opted_in", "Owner enabled front-camera photo evidence for successful and failed authentication events")
                 android.widget.Toast.makeText(this, "Front-camera evidence enabled. Photos may be captured after failed biometric attempts and successful owner authentication.", android.widget.Toast.LENGTH_LONG).show()
             } else {
                 CameraEvidenceCapture.setEnabled(this, false)
@@ -361,7 +361,7 @@ class SettingsActivity : FragmentActivity() {
         sectionAnchors[SECTION_APP_PERMISSIONS] = appPermissionsHeading
         root.addView(appPermissionsHeading)
         root.addView(space(6))
-        addSystemSettingAction("All app permissions and app information", "App permissions", "Open App info → Permissions and review only permissions requested by this build. The local charger-alarm core does not need contacts, microphone, or SMS. Optional CAMERA permission is requested only after you explicitly enable front-camera photo evidence; one photo is taken only after successful owner authentication that disarms a latched alarm while the app is visible. Android shows its camera privacy indicator. The optional flashlight uses Android's torch API without opening the camera and does not capture images. Optional coarse/fine location permission is requested only after you explicitly choose a one-shot location snapshot; no background tracking is used. The optional trusted Bluetooth separation alert requests Bluetooth Connect access only when you choose a paired device; it does not scan for nearby devices. Internet access is used only when you manually check for official GitHub updates; the app does not upload protection data. Do not grant unrelated permissions.") { openAppInfo() }
+        addSystemSettingAction("All app permissions and app information", "App permissions", "Open App info → Permissions and review only permissions requested by this build. The local charger-alarm core does not need contacts, microphone, or SMS. Optional CAMERA permission is requested only after you explicitly enable front-camera photo evidence; photos may be attempted after failed biometric matches while the app is visibly resumed and after successful owner authentication; incorrect device PIN/pattern/password attempts are queued through Device Admin watch-login and captured only after the app becomes visible again. Android shows its camera privacy indicator. The optional flashlight uses Android's torch API without opening the camera and does not capture images. Optional coarse/fine location permission is requested only after you explicitly choose a one-shot location snapshot; no background tracking is used. The optional trusted Bluetooth separation alert requests Bluetooth Connect access only when you choose a paired device; it does not scan for nearby devices. Internet access is used only when you manually check for official GitHub updates; the app does not upload protection data. Do not grant unrelated permissions.") { openAppInfo() }
         addSystemSettingAction("App notification channels and settings", "App notifications", "This opens ThiefAlertSeQure's own notification settings. Enable app notifications and the Anti-theft alarm channel. Android 8+ uses channels; Android 13+ also requires app-level notification permission.") { open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
         val backgroundSystemHeading = text("BACKGROUND & DND", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_BACKGROUND_SYSTEM] = backgroundSystemHeading
@@ -780,7 +780,7 @@ class SettingsActivity : FragmentActivity() {
                 }.showThemed(this)
         })
         root.addView(text(
-            "The encrypted archive contains app-observed event metadata and only the location snapshots you explicitly request. Optional front-camera photos are stored separately in an AES-GCM encrypted local vault only after successful owner authentication and explicit opt-in. No microphone recordings, PINs, passwords, or biometric material are stored.",
+            "The encrypted archive contains app-observed event metadata and only the location snapshots you explicitly request. Optional front-camera photos are stored separately in an AES-GCM encrypted local vault after explicit opt-in; failed biometric matches may trigger a still, and failed device credentials are queued for a still after the app becomes visible. No microphone recordings, PINs, passwords, or biometric material are stored.",
             12f, R.color.tas_muted
         ))
         root.addView(space(22))
@@ -792,7 +792,7 @@ class SettingsActivity : FragmentActivity() {
         root.addView(privacyHeading)
         root.addView(space(10))
         root.addView(text(
-            "No account, analytics, advertising SDK, or app backend is used. Internet access is used only when you manually check for an official GitHub release and download its APK; protection state and personal data are not uploaded. The optional alarm flashlight uses Android's torch API without opening the camera. Separately, optional front-camera photo evidence requires an explicit Settings opt-in and CAMERA permission; it captures one photo only after successful owner authentication while this app is visible, shows Android's camera privacy indicator, encrypts photos locally, and never uploads them. Device credentials and biometric templates are handled by Android and are not read by the app.",
+            "No account, analytics, advertising SDK, or app backend is used. Internet access is used only when you manually check for an official GitHub release and download its APK; protection state and personal data are not uploaded. The optional alarm flashlight uses Android's torch API without opening the camera. Separately, optional front-camera photo evidence requires an explicit Settings opt-in and CAMERA permission; it may capture after failed biometric matches while this app is visibly resumed, and after successful owner authentication; failed device PIN/pattern/password attempts are queued through Device Admin watch-login until the app is visible again. It shows Android's camera privacy indicator, encrypts photos locally, and never uploads them. Device credentials and biometric templates are handled by Android and are not read by the app.",
             13f, R.color.tas_muted
         ))
         root.addView(space(10))
