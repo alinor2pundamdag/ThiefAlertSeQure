@@ -170,7 +170,10 @@ internal class AlarmFlashController(
             running = false
             pulseHandler?.removeCallbacks(pulse)
             val id = cameraId
-            if (id != null && torchOn) {
+            if (id != null) {
+                // Always issue OFF when an owner stops. A torch-on request can
+                // fail after the camera service has partially applied it, before
+                // torchOn is updated from the successful return path.
                 runCatching { cameraManager.setTorchMode(id, false) }
                     .onFailure { report("alarm_flash_stop_failed", it.javaClass.simpleName + ": " + it.message) }
             }
