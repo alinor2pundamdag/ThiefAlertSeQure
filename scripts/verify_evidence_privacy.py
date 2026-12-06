@@ -102,7 +102,7 @@ required = {
     "camera privacy notice and policy explain the opt-in capture boundary":
         "front-camera photo evidence" in main and "CAMERA permission is requested only after that choice" in main
         and "explicitly enables front-camera photo evidence" in privacy
-        and "failed biometric match" in privacy
+        and "failed in-app BiometricPrompt match" in privacy
         and "watch-login callback" in privacy
         and "camera_permission" in (ROOT / "app/src/main/java/com/thiefalertsequre/app/PermissionChangeMonitor.kt").read_text(encoding="utf-8"),
     "local event history is encrypted with purpose-bound Android Keystore AES-GCM":
