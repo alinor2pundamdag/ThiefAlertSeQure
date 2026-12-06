@@ -15,8 +15,8 @@ import android.webkit.WebViewClient
 
 /**
  * Dedicated, read-only alarm presentation. It never replaces Android Keyguard,
- * collects credentials, or keeps the display awake. The display may sleep
- * normally; when the user wakes it, this Activity remains the lock-screen UI.
+ * collects credentials, wakes the display, or keeps it awake. The display
+ * remains off after lock; when the owner wakes it, this Activity is the UI.
  */
 class FsaaAlarmActivity : Activity() {
     private var keyguardObserved = false
@@ -114,12 +114,11 @@ class FsaaAlarmActivity : Activity() {
     private fun applyLockScreenPresentation() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
-            setTurnScreenOn(true)
+            setTurnScreenOn(false)
         } else {
             @Suppress("DEPRECATION")
             window.addFlags(
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
             )
         }
         // Keep the presentation visible and touch-aware only for explicit
