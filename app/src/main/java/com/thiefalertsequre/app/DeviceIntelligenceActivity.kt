@@ -41,6 +41,7 @@ class DeviceIntelligenceActivity : FragmentActivity() {
     private val sectionPages = linkedMapOf<String, ScrollView>()
     private val sectionTabs = linkedMapOf<String, MaterialButton>()
     private var selectedSection = "overview"
+    private var hasCompletedFirstResume = false
     private var sectionPageHost: FrameLayout? = null
     private val rootCheckExecutor = BoundedSerialExecutor.create(
         queueCapacity = 1,
@@ -58,8 +59,10 @@ class DeviceIntelligenceActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         PermissionChangeMonitor.check(this)
-        // Re-read permissions, platform capabilities and service status after Android Settings.
-        if (::root.isInitialized) render()
+        // onCreate already performs the initial full render. Avoid rebuilding the entire
+        // four-section diagnostics UI again during the first resume; refresh only on return.
+        if (::root.isInitialized && hasCompletedFirstResume) render()
+        hasCompletedFirstResume = true
     }
 
     private fun render() {
