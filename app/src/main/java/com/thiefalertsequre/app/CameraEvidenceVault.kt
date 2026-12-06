@@ -226,8 +226,8 @@ internal object CameraEvidenceVault {
         cipher.updateAAD(id.toByteArray(Charsets.UTF_8))
         val ciphertext = cipher.doFinal(plaintext)
         val iv = cipher.iv
-        require(iv.size == IV_BYTES)
         return try {
+            require(iv.size == IV_BYTES)
             ByteArray(1 + iv.size + ciphertext.size).apply {
                 this[0] = iv.size.toByte()
                 System.arraycopy(iv, 0, this, 1, iv.size)
@@ -245,7 +245,6 @@ internal object CameraEvidenceVault {
         require(ivSize == IV_BYTES)
         val iv = payload.copyOfRange(1, 1 + ivSize)
         val ciphertext = payload.copyOfRange(1 + ivSize, payload.size)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         return try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(TAG_BITS, iv))
