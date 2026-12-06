@@ -1497,6 +1497,7 @@ class SettingsActivity : FragmentActivity() {
                 override fun onStopTrackingTouch(bar: SeekBar?) {
                     val value = (bar?.progress ?: 0) + 1
                     if (!save(value)) {
+                        bar?.progress = currentValue.coerceIn(1, 100) - 1
                         android.widget.Toast.makeText(this@SettingsActivity, "Could not save " + title + ". Stored value was not changed.", android.widget.Toast.LENGTH_LONG).show()
                         valueLabel.text = "$title: $currentValue%"
                     } else valueLabel.text = "$title: $value%"
