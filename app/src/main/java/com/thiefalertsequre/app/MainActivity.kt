@@ -464,6 +464,18 @@ class MainActivity : FragmentActivity() {
                     WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             )
         }
+
+        // Keep the app window at maximum brightness while the alarm and owner
+        // verification are active. This is window-scoped and does not modify
+        // the device's saved brightness level or require WRITE_SETTINGS.
+        val alarmActive = ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED
+        val attributes = window.attributes
+        val targetBrightness = if (alarmActive) 1.0f
+            else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        if (attributes.screenBrightness != targetBrightness) {
+            attributes.screenBrightness = targetBrightness
+            window.attributes = attributes
+        }
     }
 
     private fun requestDeviceAdministrator() {
@@ -1102,6 +1114,9 @@ class MainActivity : FragmentActivity() {
         val next = OwnerAuthenticationCoordinator.complete(this, proof)
         if (next != null) {
             autoAuthenticationRequested = false
+            // Successful owner verification ends the temporary max-brightness
+            // override and restores Android's normal per-device brightness.
+            applyAlarmWindowPolicy()
             details.text = if (next.mode == ProtectionMode.ARMED) {
                 "Owner authenticated. Alarm stopped. Protection re-armed because the charger is connected."
             } else {
