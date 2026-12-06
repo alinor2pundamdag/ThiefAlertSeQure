@@ -94,7 +94,11 @@ checks = {
         and "CameraFlashRuntime.isOwner(this)" in flash_controller
         and "startGeneration != generation" in flash_controller
         and "startGeneration++" in flash_controller
-        and "private val startLock = Any()" in flash_controller,
+        and "private val startLock = Any()" in flash_controller
+        and "private fun mayStart(allowOutsideAlarm: Boolean)" in flash_controller
+        and "if (!mayStart(allowOutsideAlarm))" in flash_controller
+        and "CameraFlashRuntime.stopActive()" in settings
+        and "controller.start(allowOutsideAlarm = true)" in settings,
     "CFA OFF and active-setting changes synchronously release the previous torch owner":
         "CameraFlashRuntime.stopActive()" in settings
         and "fun stopActive()" in flash_controller
