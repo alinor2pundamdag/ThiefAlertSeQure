@@ -51,6 +51,8 @@ internal object CameraEvidenceCapture {
     fun captureAfterSuccessfulAuthentication(activity: Activity) {
         val app = activity.applicationContext
         if (!isEnabled(app)) return
+        // Release the rear torch synchronously before opening the front camera.
+        CameraFlashRuntime.stopBeforeCameraCapture()
         val permissionGranted = ContextCompat.checkSelfPermission(
             activity, Manifest.permission.CAMERA
         ) == PackageManager.PERMISSION_GRANTED

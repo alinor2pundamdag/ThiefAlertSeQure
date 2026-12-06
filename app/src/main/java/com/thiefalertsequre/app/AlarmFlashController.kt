@@ -55,6 +55,7 @@ internal class AlarmFlashController(
             cameraId = null
             unregisterCallback()
             stopPulseThread()
+            CameraFlashRuntime.release(this)
         }
     }
 
@@ -82,6 +83,11 @@ internal class AlarmFlashController(
             return false
         }
         cameraId = selectedCamera
+        if (!CameraFlashRuntime.claim(this)) {
+            cameraId = null
+            report("alarm_flash_owner_busy", "Another in-app CFA/torch operation currently owns the flash unit")
+            return false
+        }
         speedPercent = AlarmFlashPatternPolicy.speedPercent(context)
         val defaultPercent = AlarmFlashPatternPolicy.percentForTorchStrength(status.defaultStrength, status.maximumStrength)
         strengthPercent = AlarmFlashPatternPolicy.strengthPercent(context, defaultPercent)
@@ -127,6 +133,7 @@ internal class AlarmFlashController(
         torchOn = false
         cameraId = null
         stopPulseThread()
+        CameraFlashRuntime.release(this)
         if (hadState) report("alarm_flash_stopped", "CFA torch switched off because its owner stopped")
     }
 
@@ -196,4 +203,27 @@ internal object AlarmFlashSettings {
     fun setEnabled(context: Context, enabled: Boolean): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, enabled).commit()
     fun shouldRun(mode: ProtectionMode): Boolean = mode == ProtectionMode.ALARM_TRIGGERED
+}
+
+
+/** Serializes all in-app torch ownership and releases CFA before front-camera evidence capture. */
+internal object CameraFlashRuntime {
+    private var activeController: AlarmFlashController? = null
+
+    @Synchronized
+    fun claim(controller: AlarmFlashController): Boolean {
+        if (activeController != null && activeController !== controller) return false
+        activeController = controller
+        return true
+    }
+
+    @Synchronized
+    fun release(controller: AlarmFlashController) {
+        if (activeController === controller) activeController = null
+    }
+
+    fun stopBeforeCameraCapture() {
+        val controller = synchronized(this) { activeController }
+        controller?.stop()
+    }
 }
