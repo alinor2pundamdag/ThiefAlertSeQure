@@ -46,7 +46,7 @@ assert "activity is ThemeActivity" in app_source, "Theme preview must remain iso
 # Require the same short zoom motion to be wired into every in-Activity page selector.
 motion_source = (ROOT / "app/src/main/java/com/thiefalertsequre/app/NavigationMotion.kt").read_text()
 assert "scaleX(0.965f)" in motion_source and "scaleY(0.965f)" in motion_source
-assert "setDuration(65L)" in motion_source and "setDuration(105L)" in motion_source
+assert "setDuration(45L)" in motion_source and "setDuration(90L)" in motion_source
 assert "AppearanceStudioStore.reduceMotion" in motion_source
 
 dashboard_navigation = (ROOT / "app/src/main/java/com/thiefalertsequre/app/DashboardNavigation.kt").read_text()
