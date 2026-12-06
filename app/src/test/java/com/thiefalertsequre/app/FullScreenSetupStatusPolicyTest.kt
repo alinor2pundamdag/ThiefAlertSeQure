@@ -1,24 +1,23 @@
 package com.thiefalertsequre.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FullScreenSetupStatusPolicyTest {
-    @Test fun disabledOptionalDashboardDoesNotRequirePermission() {
-        assertEquals(SetupState.NEUTRAL, FullScreenSetupStatusPolicy.evaluate(false, 34, false).state)
+    @Test fun preAndroid14HasNoSeparateFullScreenAccessGate() {
+        val item = FullScreenSetupStatusPolicy.evaluate(33, false)
+        assertEquals(SetupState.VERIFIED, item.state)
+        assertTrue(item.detail.contains("fixed ON"))
     }
 
-    @Test fun enabledDashboardWithAccessIsVerified() {
-        assertEquals(SetupState.VERIFIED, FullScreenSetupStatusPolicy.evaluate(true, 34, true).state)
+    @Test fun Android14AndLaterWithAccessIsVerified() {
+        assertEquals(SetupState.VERIFIED, FullScreenSetupStatusPolicy.evaluate(34, true).state)
     }
 
-    @Test fun enabledDashboardWithoutAccessRequiresAction() {
-        val item = FullScreenSetupStatusPolicy.evaluate(true, 34, false)
+    @Test fun fixedFsaaWithoutAndroidAccessRequiresActionAndKeepsNotificationFallback() {
+        val item = FullScreenSetupStatusPolicy.evaluate(34, false)
         assertEquals(SetupState.ACTION_REQUIRED, item.state)
-        assert(item.detail.contains("normal alarm notification and sound remain available"))
-    }
-
-    @Test fun olderAndroidAllowsOwnerEnabledDashboardWithoutSeparateAccessGate() {
-        assertEquals(SetupState.VERIFIED, FullScreenSetupStatusPolicy.evaluate(true, 33, false).state)
+        assertTrue(item.detail.contains("ongoing alarm notification and alarm outputs remain the fallback"))
     }
 }
