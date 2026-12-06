@@ -104,7 +104,12 @@ class AlarmService : Service() {
             AlarmRecoveryCoordinator.onServiceStarted(this)
             val alarmStartedAt = ProtectionStore(this).read().changedAtEpochMs
             lockDeviceIfAdminEnabled(alarmStartedAt)
-            LocalTamperHistory.record(this, "alarm_service_started", "Foreground notification active; device-lock request issued")
+            // Re-publish after lockNow(): if the display was on when the FGS
+            // first posted, Android may have shown a heads-up notification.
+            // The second post lets Android evaluate the full-screen alarm intent
+            // against the now-locked/off display state.
+            startForeground(NOTIFICATION_ID, notification())
+            LocalTamperHistory.record(this, "alarm_service_started", "Foreground notification active; device-lock request issued and FSAA notification refreshed")
         } catch (error: Exception) {
             LocalTamperHistory.record(this, "alarm_service_start_failed", error.javaClass.simpleName + ": " + error.message)
             AlarmRecoveryCoordinator.onStartFailure(
