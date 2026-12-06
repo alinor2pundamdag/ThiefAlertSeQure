@@ -85,10 +85,9 @@ internal class AlarmFlashController(
     private val startLock = Any()
 
     fun start(): Boolean = synchronized(startLock) {
-        val generation = synchronized(torchLock) {
-            if (running) return@synchronized true
-            startGeneration
-        }
+        val stateSnapshot = synchronized(torchLock) { running to startGeneration }
+        if (stateSnapshot.first) return@synchronized true
+        val generation = stateSnapshot.second
         val status = hardwareStatus(context)
         val selectedCamera = findFlashCameraId() ?: run {
             report("alarm_flash_unavailable", status.detail)
