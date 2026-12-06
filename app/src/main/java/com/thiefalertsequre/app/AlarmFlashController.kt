@@ -84,7 +84,11 @@ internal class AlarmFlashController(
 
     private val startLock = Any()
 
-    fun start(): Boolean = synchronized(startLock) {
+    fun start(allowOutsideAlarm: Boolean = false): Boolean = synchronized(startLock) {
+        if (!mayStart(allowOutsideAlarm)) {
+            report("alarm_flash_start_blocked", "CFA master switch is OFF or the protection state does not permit this torch operation")
+            return@synchronized false
+        }
         val stateSnapshot = synchronized(torchLock) { running to startGeneration }
         if (stateSnapshot.first) return@synchronized true
         val generation = stateSnapshot.second
@@ -112,7 +116,7 @@ internal class AlarmFlashController(
             // A concurrent stop may have cancelled this start while ownership
             // was being transferred. Do not switch the LED back on afterward.
             if (startGeneration != generation || cameraId != selectedCamera ||
-                !CameraFlashRuntime.isOwner(this)
+                !CameraFlashRuntime.isOwner(this) || !mayStart(allowOutsideAlarm)
             ) {
                 if (CameraFlashRuntime.isOwner(this)) CameraFlashRuntime.release(this)
                 if (cameraId == selectedCamera) cameraId = null
@@ -139,6 +143,12 @@ internal class AlarmFlashController(
                 false
             }
         }
+    }
+
+    private fun mayStart(allowOutsideAlarm: Boolean): Boolean {
+        if (!AlarmFlashSettings.isEnabled(context)) return false
+        val alarmLatched = AlarmFlashSettings.shouldRun(ProtectionStore(context).read().mode)
+        return if (allowOutsideAlarm) !alarmLatched else alarmLatched
     }
 
     @Suppress("NewApi")
