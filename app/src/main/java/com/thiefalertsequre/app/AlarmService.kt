@@ -128,8 +128,8 @@ class AlarmService : Service() {
     }
 
     /**
-     * Delay outputs for the fixed FSAA ten-second phase. The deadline comes
-     * from persisted alarm state, so service restarts cannot extend the timer.
+     * Start all alarm outputs immediately when the persisted protection state
+     * is ALARM_TRIGGERED. The protection countdown has already elapsed.
      */
     private fun scheduleAlarmOutputs() {
         volumeHandler.removeCallbacks(alarmOutputsRunnable)
@@ -146,7 +146,7 @@ class AlarmService : Service() {
             volumeHandler.postDelayed(alarmOutputsRunnable, remaining)
             LocalTamperHistory.record(
                 this, "fsaa_alarm_countdown_active",
-                "Alarm outputs scheduled for the end of the fixed ten-second FSAA countdown"
+                "Alarm outputs are due immediately; no secondary FSAA countdown is applied"
             )
             return
         }
@@ -158,7 +158,7 @@ class AlarmService : Service() {
         volumeHandler.post(volumeEnforcement)
         LocalTamperHistory.record(
             this, "fsaa_alarm_outputs_started",
-            "Ten-second FSAA phase elapsed; alarm audio, CFA flash, and enabled haptics synchronized"
+            "Alarm audio, CFA flash, and enabled haptics started immediately on ALARM_TRIGGERED"
         )
     }
 
@@ -177,8 +177,7 @@ class AlarmService : Service() {
             }.also { flashController = it }
             controller.start()
         } else {
-            flashController?.stop()
-            flashController = null
+            flashController?.stop()            flashController = null
         }
     }
 
@@ -357,8 +356,7 @@ class AlarmService : Service() {
                             startVibrationFallback()
                         }
                     }
-                } else {
-                    if (player === prepared) player = null
+                } else {                    if (player === prepared) player = null
                     runCatching { prepared.release() }
                 }
             }
@@ -537,8 +535,7 @@ class AlarmService : Service() {
             }
         }
         audioFocusRequest = null
-        audioManager = null
-        if (ProtectionStore(this).read().mode != ProtectionMode.ALARM_TRIGGERED) {
+        audioManager = null        if (ProtectionStore(this).read().mode != ProtectionMode.ALARM_TRIGGERED) {
             val restored = runCatching {
                 AlarmVolumeController.restore(this, getSystemService(AudioManager::class.java))
             }.getOrElse { error ->
