@@ -46,6 +46,7 @@ class AlarmService : Service() {
     }
     private val channelId = CHANNEL_ID
     private val volumeHandler = Handler(Looper.getMainLooper())
+    private val alarmOutputsRunnable = Runnable { startAlarmOutputsWhenDue() }
     private val volumeEnforcement = object : Runnable {
         override fun run() {
             if (ProtectionStore(this@AlarmService).read().mode != ProtectionMode.ALARM_TRIGGERED) return
@@ -122,13 +123,43 @@ class AlarmService : Service() {
             flashController?.stop()
             flashController = null
         }
+        scheduleAlarmOutputs()
+        return START_STICKY
+    }
+
+    /**
+     * Delay outputs for the fixed FSAA ten-second phase. The deadline comes
+     * from persisted alarm state, so service restarts cannot extend the timer.
+     */
+    private fun scheduleAlarmOutputs() {
+        volumeHandler.removeCallbacks(alarmOutputsRunnable)
+        startAlarmOutputsWhenDue()
+    }
+
+    private fun startAlarmOutputsWhenDue() {
+        val state = ProtectionStore(this).read()
+        if (state.mode != ProtectionMode.ALARM_TRIGGERED) return
+        val remaining = AlarmPresentationPolicy.remainingCountdownMs(
+            state.changedAtEpochMs, System.currentTimeMillis()
+        )
+        if (remaining > 0L) {
+            volumeHandler.postDelayed(alarmOutputsRunnable, remaining)
+            LocalTamperHistory.record(
+                this, "fsaa_alarm_countdown_active",
+                "Alarm outputs scheduled for the end of the fixed ten-second FSAA countdown"
+            )
+            return
+        }
         if (player == null && toneController == null) startAlarmAudio()
         syncAlarmFlash()
         syncSecondaryAlarm()
         syncAlarmHaptics()
         volumeHandler.removeCallbacks(volumeEnforcement)
         volumeHandler.post(volumeEnforcement)
-        return START_STICKY
+        LocalTamperHistory.record(
+            this, "fsaa_alarm_outputs_started",
+            "Ten-second FSAA phase elapsed; alarm audio, CFA flash, and enabled haptics synchronized"
+        )
     }
 
     /**
@@ -137,7 +168,10 @@ class AlarmService : Service() {
      * Failure to access a flash unit never blocks or stops alarm audio.
      */
     private fun syncAlarmFlash() {
-        if (!thermalFlashSuppressed && AlarmFlashSettings.isEnabled(this) && AlarmFlashSettings.shouldRun(ProtectionStore(this).read().mode)) {
+        val state = ProtectionStore(this).read()
+        val outputsDue = state.mode == ProtectionMode.ALARM_TRIGGERED &&
+            AlarmPresentationPolicy.remainingCountdownMs(state.changedAtEpochMs, System.currentTimeMillis()) == 0L
+        if (outputsDue && !thermalFlashSuppressed && AlarmFlashSettings.isEnabled(this) && AlarmFlashSettings.shouldRun(state.mode)) {
             val controller = flashController ?: AlarmFlashController(this) { event, detail ->
                 LocalTamperHistory.record(this, event, detail)
             }.also { flashController = it }
@@ -150,7 +184,9 @@ class AlarmService : Service() {
 
     /** Optional looping secondary alarm; it never replaces or gates the primary alarm. */
     private fun syncSecondaryAlarm() {
-        val shouldRun = ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED &&
+        val state = ProtectionStore(this).read()
+        val shouldRun = state.mode == ProtectionMode.ALARM_TRIGGERED &&
+            AlarmPresentationPolicy.remainingCountdownMs(state.changedAtEpochMs, System.currentTimeMillis()) == 0L &&
             AlarmSoundStore.isSecondaryAlarmEnabled(this)
         if (!shouldRun) {
             stopSecondaryAlarm()
@@ -352,7 +388,9 @@ class AlarmService : Service() {
     }
 
     private fun syncAlarmHaptics() {
-        val shouldRun = ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED &&
+        val state = ProtectionStore(this).read()
+        val shouldRun = state.mode == ProtectionMode.ALARM_TRIGGERED &&
+            AlarmPresentationPolicy.remainingCountdownMs(state.changedAtEpochMs, System.currentTimeMillis()) == 0L &&
             AlarmHapticsPolicy.isEnabled(this)
         if (!shouldRun) {
             runCatching { vibrator?.cancel() }
@@ -479,6 +517,7 @@ class AlarmService : Service() {
     }
 
     private fun stopAlarm() {
+        volumeHandler.removeCallbacks(alarmOutputsRunnable)
         stopSecondaryAlarm()
         flashController?.stop()
         flashController = null
