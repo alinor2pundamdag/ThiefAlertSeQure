@@ -1,5 +1,18 @@
 # ThiefAlertSeQure — Project State
 
+# CURRENT AUTHORITATIVE SNAPSHOT — 2026-12-06
+
+- Active v1.1.4 integration: PR #10, branch `release/v1.1.4-integration`, draft/open/unmerged. See PR #10 for the exact current head and live workflow status.
+- Approved implementation scope: all 17 software phases (0–16) across Batches 1–4 are recorded as implemented in `docs/V1.1.4_IMPLEMENTATION_COMPLETION_LEDGER.md`. This is software implementation status, not release authorization.
+- CFA: owner-reported aggregate device acceptance **PASS** on 2026-12-06; details and limitations are recorded in `docs/PHASE_12_DEVICE_ACCEPTANCE_RECORD.md`. The separate 34-scenario device matrix is not passed by this single feature result.
+- Latest fully verified source head before the CFA documentation update: `55c328f16a77f3162d850b913b113fc985e47c30`; Android PR CI #47657265395, CodeQL PR CI #47657265291, Android push CI #47657260875 and CodeQL push CI #47657260839 all succeeded. The subsequent documentation-only updates require fresh exact-head CI; never reuse prior-head checks as proof for a newer commit.
+- Remaining owner/admin gates: CodeQL historical alert #8 state, classic branch-protection configuration, permanent production signing-secret presence/signed production artifact, and the remaining owner-run device acceptance scenarios. The integration cannot read the alert or classic branch-protection endpoint; no secret values were accessed.
+- Bypass Charging direct OEM ON/OFF remains unavailable; keep UNKNOWN/disabled until a documented, authorized, model/firmware-specific adapter with state read-back and rollback is certified.
+- No merge, rebase, tag, production signing, APK publication, or official release without explicit owner approval.
+
+---
+
+
 # ThiefAlertSeQure — Project State
 
 > **Current v1.1.4 implementation status (2026-11-25):** The controlling phase/diff/owner-test ledger is [V1.1.4 Implementation Completion Ledger](docs/V1.1.4_IMPLEMENTATION_COMPLETION_LEDGER.md). Active integration PR #10 is `release/v1.1.4-integration`, latest reviewed integration head `717484a0cfaaf875df51cf4b25f9c34f56ccc4da`, with 207 changed paths (206 original product files plus the completion ledger). Android CI and CodeQL were triggered on the latest head; cancelled attempts are being rerun and queued checks are not passes. Do not use the stale FIXALL branch heads or historical percentages below as current completion evidence. PR #10 remains draft/open/unmerged; no release action is authorized.
