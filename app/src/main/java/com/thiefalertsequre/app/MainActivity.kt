@@ -267,54 +267,9 @@ class MainActivity : FragmentActivity() {
         root.addView(statusCard, matchWrap())
         root.addView(space(10))
 
-        // Compact, horizontally swipeable section tabs sit BELOW the live shield,
-        // so navigation never pushes the primary protection indicator down.
-        val navigationScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            contentDescription = "Swipe left or right to browse dashboard sections"
-        }
-        val navigationRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        navigationTabs.clear()
-        navigationDescriptions.clear()
-        fun addTab(label: String, description: String, key: String, action: () -> Unit) {
-            navigationRow.addView(navigationTab(label, description, key, action))
-            navigationRow.addView(horizontalSpace(5))
-        }
-        addTab("Bluetooth", "Bluetooth Settings", "bluetooth") {
-            startActivity(Intent(this, BluetoothCenterActivity::class.java))
-        }
-        addTab("Hardening", "Device Hardening and Reliability", "hardening") {
-            hardeningAnchor?.let { scroll.smoothScrollTo(0, it.top) }
-        }
-        addTab("Sounds / Flash", "Sounds and Flash Alert", "sounds_flash") {
-            startActivity(Intent(this, SettingsActivity::class.java)
-                .putExtra(SettingsActivity.EXTRA_SECTION, SettingsActivity.SECTION_SOUNDS_FLASH))
-        }
-        addTab("Auth / Evidence", "Authentication Evidence", "authentication_evidence") {
-            authenticationEvidenceAnchor?.let { scroll.smoothScrollTo(0, it.top) }
-        }
-        addTab("Device Info", "Device Intelligence", "device_intelligence") {
-            startActivity(Intent(this, DeviceIntelligenceActivity::class.java))
-        }
-        addTab("Appearance", "Appearance Studio", "appearance") {
-            startActivity(Intent(this, ThemeActivity::class.java))
-        }
-        addTab("Tamper History", "Local Tamper History", "tamper_history") {
-            startActivity(Intent(this, LocalTamperHistoryActivity::class.java))
-        }
-        addTab("More", "More Settings", "more") {
-            startActivity(Intent(this, SettingsActivity::class.java)
-                .putExtra(SettingsActivity.EXTRA_SECTION, SettingsActivity.SECTION_MORE))
-        }
-        addTab("About", "About ThiefAlertSeQure", "about") {
-            startActivity(Intent(this, AboutActivity::class.java))
-        }
-        navigationScroll.addView(navigationRow)
-        root.addView(navigationScroll, matchWrap())
-        root.addView(space(16))
+        // Feature navigation is fixed at the bottom; this page no longer uses
+        // a horizontally scrolling row of anchors.
+        root.addView(space(12))
 
         root.addView(sectionTitle("DEVICE INTELLIGENCE"), matchWrap())
         root.addView(space(10))
@@ -359,6 +314,9 @@ class MainActivity : FragmentActivity() {
             startActivity(Intent(this, LocalTamperHistoryActivity::class.java))
         }, matchWrap())
         root.addView(space(24))
+        // Home ends after the live status, device summary and owner-authentication controls.
+        // Hardening and reliability controls are shown only on the dedicated Protect destination.
+        val homeContentEnd = root.childCount
 
         root.addView(sectionTitle("DEVICE HARDENING"), matchWrap())
         root.addView(space(10))
@@ -418,8 +376,8 @@ class MainActivity : FragmentActivity() {
         root.addView(systemSettingRow("Review app battery and background settings", "App battery and background",
             AndroidDeviceCompatibility.backgroundSettingsGuide(Build.MANUFACTURER, Build.BRAND)) { openAppSettings() }, matchWrap())
         root.addView(space(8))
-        root.addView(outlinedButton("Open sound, export and advanced settings") {
-            startActivity(Intent(this, SettingsActivity::class.java))
+        root.addView(outlinedButton("Open organized settings directory") {
+            startActivity(Intent(this, SettingsDirectoryActivity::class.java))
         }, matchWrap())
         root.addView(space(8))
         root.addView(textButton("Refresh protection status") { reconcileCharging(); render() }, matchWrap())
@@ -429,9 +387,59 @@ class MainActivity : FragmentActivity() {
             12f, getColor(R.color.tas_muted), false
         ), matchWrap())
 
-        setContentView(scroll)
-        AndroidDeviceCompatibility.applySystemBarInsets(scroll)
-        ThemeRuntime.apply(this, scroll)
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(getColor(R.color.tas_background))
+        }
+        shell.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        val bottomNavigation = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setBackgroundColor(getColor(R.color.tas_surface))
+        }
+        fun addNavigationItem(title: String, action: () -> Unit) {
+            val item = MaterialButton(this).apply {
+                text = title
+                isAllCaps = false
+                setTextSize(10f)
+                minHeight = dp(48)
+                minWidth = 0
+                insetTop = 0
+                insetBottom = 0
+                cornerRadius = dp(10)
+                setPadding(dp(2), 0, dp(2), 0)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.tas_surface_variant))
+                setTextColor(getColor(R.color.tas_text))
+                setOnClickListener { action() }
+            }
+            bottomNavigation.addView(item, LinearLayout.LayoutParams(0, dp(50), 1f).apply {
+                marginStart = dp(2)
+                marginEnd = dp(2)
+            })
+        }
+        fun showDashboardPage(protectPage: Boolean) {
+            for (index in 0 until root.childCount) {
+                val isHomeContent = index < homeContentEnd
+                root.getChildAt(index).visibility =
+                    if (isHomeContent == !protectPage) View.VISIBLE else View.GONE
+            }
+            scroll.scrollTo(0, 0)
+        }
+        addNavigationItem("Home") { showDashboardPage(false) }
+        addNavigationItem("Protect") { showDashboardPage(true) }
+        addNavigationItem("Devices") { startActivity(Intent(this, DeviceIntelligenceActivity::class.java)) }
+        addNavigationItem("Records") { startActivity(Intent(this, LocalTamperHistoryActivity::class.java)) }
+        addNavigationItem("Settings") { startActivity(Intent(this, SettingsDirectoryActivity::class.java)) }
+        shell.addView(bottomNavigation, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        showDashboardPage(false)
+        setContentView(shell)
+        AndroidDeviceCompatibility.applySystemBarInsets(shell)
+        ThemeRuntime.apply(this, shell)
         refreshNavigationSelection()
         setupSummary.text = SetupStatusSnapshot.read(this).dashboardSummary()
         reconcileCharging()

@@ -130,6 +130,11 @@ class SettingsActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedSection = intent.getStringExtra(EXTRA_SECTION)
+        if (requestedSection == null) {
+            startActivity(Intent(this, SettingsDirectoryActivity::class.java))
+            finish()
+            return
+        }
         render()
     }
 
@@ -173,7 +178,9 @@ class SettingsActivity : FragmentActivity() {
         root.addView(statusCard, matchWrap())
         root.addView(space(22))
 
-        root.addView(text("DEVICE CAPABILITY CENTERS", 11f, R.color.tas_primary, true))
+        val devicesHeading = text("DEVICE CAPABILITY CENTERS", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_DEVICES] = devicesHeading
+        root.addView(devicesHeading)
         root.addView(space(8))
         root.addView(text(
             "Explore your phone's Bluetooth controller and Android hardware capabilities in dedicated, organized pages. Each page refreshes local device information on demand.",
@@ -201,7 +208,9 @@ class SettingsActivity : FragmentActivity() {
         root.addView(action("Check for official updates") { checkForOfficialUpdate() })
         root.addView(space(22))
 
-        root.addView(text("MANUFACTURER BACKGROUND PROTECTION", 11f, R.color.tas_primary, true))
+        val backgroundHeading = text("MANUFACTURER BACKGROUND PROTECTION", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_BACKGROUND] = backgroundHeading
+        root.addView(backgroundHeading)
         root.addView(space(8))
         root.addView(text(
             AndroidDeviceCompatibility.backgroundSettingsGuide(Build.MANUFACTURER, Build.BRAND),
@@ -218,7 +227,9 @@ class SettingsActivity : FragmentActivity() {
         addSystemSettingAction("Lock app in Recent apps — instructions", "Recent-app lock", "Open Recents, find ThiefAlertSeQure, then use the app-card menu or manufacturer-specific swipe gesture to choose Lock / Keep open if available. This is an OEM convenience feature, not a security guarantee.") { showRecentAppsTutorial() }
         root.addView(space(22))
 
-        root.addView(text("ALARM PRESENTATION", 11f, R.color.tas_primary, true))
+        val alarmPresentationHeading = text("ALARM PRESENTATION", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_ALARM_DISPLAY] = alarmPresentationHeading
+        root.addView(alarmPresentationHeading)
         root.addView(space(8))
         root.addView(text(
             "Choose whether ThiefAlertSeQure may show its own alarm dashboard over the Android lock screen and wake the display. OFF keeps the native Android lock screen in front; the alarm service, sound, countdown, and device lock continue independently.",
@@ -253,6 +264,7 @@ class SettingsActivity : FragmentActivity() {
         root.addView(space(10))
         val soundsFlashHeading = text("ALARM FLASH ALERT", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_SOUNDS_FLASH] = soundsFlashHeading
+        sectionAnchors[SECTION_FLASH] = soundsFlashHeading
         root.addView(soundsFlashHeading)
         root.addView(space(6))
         root.addView(text(
@@ -307,6 +319,7 @@ class SettingsActivity : FragmentActivity() {
 
         val moreHeading = text("SYSTEM ACCESS & PERMISSIONS", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_MORE] = moreHeading
+        sectionAnchors[SECTION_SYSTEM] = moreHeading
         root.addView(moreHeading)
         root.addView(space(10))
         addSystemSettingAction("Grant notifications permission", "Notifications", "Android 13 (API 33)+ asks for notification permission at runtime. If denied, open App info → Notifications and enable it. Android 8–12 uses per-app notification controls without this runtime prompt. Verify the Anti-theft alarm channel is enabled and allowed to appear on the lock screen.") { requestNotifications() }
@@ -325,7 +338,9 @@ class SettingsActivity : FragmentActivity() {
             "Set the device alarm stream to an audible level and review silent/DND policies. During an active theft alarm, the app saves the previous alarm volume and repeatedly requests the maximum alarm-stream level. Android/OEM policy, fixed-volume hardware, Bluetooth routing, and external audio devices can still limit output.") { open(Intent(Settings.ACTION_SOUND_SETTINGS)) }
         root.addView(space(22))
 
-        root.addView(text("BUILT-IN DEFAULT + OPTIONAL CUSTOM ALARM SOUNDS", 11f, R.color.tas_primary, true))
+        val soundsHeading = text("BUILT-IN DEFAULT + OPTIONAL CUSTOM ALARM SOUNDS", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_SOUNDS] = soundsHeading
+        root.addView(soundsHeading)
         root.addView(space(8))
         root.addView(text(
             "The packaged ThiefAlertSeQure alarm is the default and loops while an alarm is active. You can optionally choose a custom main alarm to override it. File access is limited to the file or folder you select.",
@@ -390,6 +405,10 @@ class SettingsActivity : FragmentActivity() {
             }
         })
         root.addView(space(6))
+        val hapticsHeading = text("HAPTIC FEEDBACK", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_HAPTICS] = hapticsHeading
+        root.addView(hapticsHeading)
+        root.addView(space(6))
         val hapticsEnabled = AlarmHapticsPolicy.isEnabled(this)
         root.addView(action("Independent repeating vibration: ${if (hapticsEnabled) "ON" else "OFF"}") {
             val enabled = !AlarmHapticsPolicy.isEnabled(this)
@@ -423,7 +442,9 @@ class SettingsActivity : FragmentActivity() {
             12f, R.color.tas_muted
         ))
         root.addView(space(18))
-        root.addView(text("BACKGROUND PROTECTION MONITOR", 11f, R.color.tas_primary, true))
+        val monitorHeading = text("BACKGROUND PROTECTION MONITOR", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_MONITOR] = monitorHeading
+        root.addView(monitorHeading)
         root.addView(space(8))
         root.addView(text(
             "The charger-protection monitor is enabled by default and must remain running to detect plug/unplug events while the app is closed. Its persistent notification stays visible; the independent motion alarm is OFF by default and can trigger while charging if explicitly enabled. Battery-threshold alerts are optional. You can disable monitoring, but automatic charger detection will stop. Android and device manufacturers may still stop it.",
@@ -538,6 +559,7 @@ class SettingsActivity : FragmentActivity() {
 
         val tamperHeading = text("LOCAL TAMPER HISTORY", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_TAMPER_HISTORY] = tamperHeading
+        sectionAnchors[SECTION_HISTORY] = tamperHeading
         root.addView(tamperHeading)
         root.addView(space(8))
         val localHistoryCount = if (LocalTamperHistory.verifyIntegrity(this)) LocalTamperHistory.read(this, 100).size else -1
@@ -550,7 +572,9 @@ class SettingsActivity : FragmentActivity() {
             startActivity(Intent(this, LocalTamperHistoryActivity::class.java))
         })
         root.addView(space(10))
-        root.addView(text("ENCRYPTED EVIDENCE VAULT", 11f, R.color.tas_primary, true))
+        val evidenceHeading = text("ENCRYPTED EVIDENCE VAULT", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_EVIDENCE] = evidenceHeading
+        root.addView(evidenceHeading)
         root.addView(space(6))
         val cameraEvidenceEnabled = CameraEvidenceCapture.isEnabled(this)
         val cameraPermissionGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -637,7 +661,9 @@ class SettingsActivity : FragmentActivity() {
                 .showThemed(this)
         })
         root.addView(space(14))
-        root.addView(text("ENCRYPTED CONFIGURATION BACKUP", 11f, R.color.tas_primary, true))
+        val backupHeading = text("ENCRYPTED CONFIGURATION BACKUP", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_BACKUP] = backupHeading
+        root.addView(backupHeading)
         root.addView(space(6))
         root.addView(text(
             "Backs up allowlisted owner settings with password-derived AES-GCM encryption. It excludes authentication secrets, protection/alarm state, Device Owner policies, permission grants, Bluetooth identities, custom audio URI grants and the secondary-audio toggle, and the separate evidence vault.",
@@ -654,6 +680,10 @@ class SettingsActivity : FragmentActivity() {
                 .setPositiveButton("Choose backup") { _, _ -> importConfigurationBackup.launch(arrayOf("application/octet-stream", "*/*")) }
                 .showThemed(this)
         })
+        val locationHeading = text("LOCATION SNAPSHOTS", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_LOCATION] = locationHeading
+        root.addView(locationHeading)
+        root.addView(space(6))
         root.addView(action("Save last-known GPS location (optional, owner-requested)") {
             MaterialAlertDialogBuilder(this)
                 .setTitle("Save a location snapshot?")
@@ -692,6 +722,8 @@ class SettingsActivity : FragmentActivity() {
         ))
         root.addView(space(22))
 
+        addBypassChargingSection()
+
         val privacyHeading = text("PRIVACY & DATA", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_PRIVACY] = privacyHeading
         root.addView(privacyHeading)
@@ -722,8 +754,23 @@ class SettingsActivity : FragmentActivity() {
         AndroidDeviceCompatibility.applySystemBarInsets(scroll)
         ThemeRuntime.apply(this, scroll)
         requestedSection?.let { section ->
-            sectionAnchors[section]?.let { target ->
-                scroll.post { scroll.smoothScrollTo(0, target.top) }
+            val target = sectionAnchors[section]
+            if (target != null) {
+                val startIndex = root.indexOfChild(target)
+                val nextSectionIndex = sectionAnchors.values
+                    .map { root.indexOfChild(it) }
+                    .filter { it > startIndex }
+                    .minOrNull() ?: root.childCount
+                val selectedContent = (startIndex until nextSectionIndex)
+                    .mapNotNull { index -> root.getChildAt(index) }
+                root.removeAllViews()
+                root.addView(action("‹ All settings categories") { finish() }, matchWrap())
+                root.addView(text(section.replace('_', ' ').uppercase(), 20f, R.color.tas_text, true), matchWrap())
+                root.addView(space(10))
+                selectedContent.forEach { root.addView(it) }
+                scroll.scrollTo(0, 0)
+            } else {
+                android.widget.Toast.makeText(this, "This settings category is unavailable in this build.", android.widget.Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -735,7 +782,9 @@ class SettingsActivity : FragmentActivity() {
         val device = BypassChargingDevice(Build.MANUFACTURER, Build.BRAND, Build.MODEL, Build.VERSION.SDK_INT, Build.FINGERPRINT)
         val controller = BypassChargingController(BypassChargingAdapterRegistry.forDevice(device))
         val snapshot = controller.inspect()
-        root.addView(text("BYPASS CHARGING", 11f, R.color.tas_primary, true))
+        val bypassHeading = text("BYPASS CHARGING", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_BYPASS] = bypassHeading
+        root.addView(bypassHeading)
         root.addView(space(8))
 
         // Unsupported/uncertified devices get a dark, clearly disabled panel.
@@ -1839,9 +1888,22 @@ class SettingsActivity : FragmentActivity() {
 
     companion object {
         const val EXTRA_SECTION = "com.thiefalertsequre.settings.SECTION"
-        const val SECTION_SOUNDS_FLASH = "sounds_flash"
-        const val SECTION_TAMPER_HISTORY = "tamper_history"
-        const val SECTION_MORE = "more"
+        const val SECTION_DEVICES = "devices"
+        const val SECTION_BACKGROUND = "background"
+        const val SECTION_ALARM_DISPLAY = "alarm_display"
+        const val SECTION_FLASH = "flash"
+        const val SECTION_SOUNDS_FLASH = SECTION_FLASH
+        const val SECTION_SYSTEM = "system"
+        const val SECTION_MORE = SECTION_SYSTEM
+        const val SECTION_SOUNDS = "sounds"
+        const val SECTION_HAPTICS = "haptics"
+        const val SECTION_MONITOR = "monitor"
+        const val SECTION_HISTORY = "history"
+        const val SECTION_TAMPER_HISTORY = SECTION_HISTORY
+        const val SECTION_EVIDENCE = "evidence"
+        const val SECTION_BACKUP = "backup"
+        const val SECTION_LOCATION = "location"
+        const val SECTION_BYPASS = "bypass"
         const val SECTION_UPDATES = "updates"
         const val SECTION_PRIVACY = "privacy"
     }
