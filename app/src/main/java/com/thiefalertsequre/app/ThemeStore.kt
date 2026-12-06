@@ -98,16 +98,35 @@ object ThemeStore {
   val base=all.firstOrNull{it.id==id}?:all.first{it.id==DEFAULT_ID}
   if((appearanceModeOverride?:appearanceMode(c))!=APPEARANCE_SYSTEM) return base
   val night=(c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES
+  return systemPalette(base,night)
+ }
+ internal fun systemPalette(base:ThemePalette,night:Boolean):ThemePalette {
+  val background=if(night) 0xFF080D16.toInt() else 0xFFF7F8FA.toInt()
+  val surface=if(night) 0xFF121B29.toInt() else 0xFFFEFEFE.toInt()
   val hsv=FloatArray(3)
   Color.colorToHSV(base.primary,hsv)
-  hsv[2]=if(night) 0.92f else 0.48f
-  val accent=Color.HSVToColor(hsv)
+  hsv[2]=if(night) 0.82f else 0.46f
+  var accent=Color.HSVToColor(hsv)
+  if(night) {
+   while(contrastRatio(accent,surface)<4.5 && hsv[2]<1f) {
+    hsv[2]=(hsv[2]+0.02f).coerceAtMost(1f)
+    accent=Color.HSVToColor(hsv)
+   }
+  } else {
+   while(contrastRatio(accent,surface)<4.5 && hsv[2]>0.08f) {
+    hsv[2]=(hsv[2]-0.02f).coerceAtLeast(0.08f)
+    accent=Color.HSVToColor(hsv)
+   }
+  }
+  val white=0xFFFFFFFF.toInt()
+  val black=0xFF000000.toInt()
+  val onPrimary=if(contrastRatio(white,accent)>=contrastRatio(black,accent)) white else black
   return base.copy(
    mode=if(night) "Dark" else "Light",
    primary=accent,
-   onPrimary=if(night) 0xFF06101A.toInt() else 0xFFFFFFFF.toInt(),
-   background=if(night) 0xFF080D16.toInt() else 0xFFF7F8FA.toInt(),
-   surface=if(night) 0xFF121B29.toInt() else 0xFFFEFEFE.toInt(),
+   onPrimary=onPrimary,
+   background=background,
+   surface=surface,
    variant=if(night) 0xFF202D3E.toInt() else 0xFFE7ECF2.toInt(),
    text=if(night) 0xFFF3F6FA.toInt() else 0xFF17212B.toInt(),
    muted=if(night) 0xFFB2BECC.toInt() else 0xFF526171.toInt(),
@@ -115,6 +134,19 @@ object ThemeStore {
    warning=if(night) 0xFFFFC66D.toInt() else 0xFF805000.toInt(),
    danger=if(night) 0xFFFF647C.toInt() else 0xFFA40019.toInt()
   )
+ }
+ private fun contrastRatio(foreground:Int,background:Int):Double {
+  fun channel(value:Int):Double {
+   val normalized=value/255.0
+   return if(normalized<=0.04045) normalized/12.92 else Math.pow((normalized+0.055)/1.055,2.4)
+  }
+  fun luminance(color:Int):Double =
+   0.2126*channel((color shr 16) and 0xff)+
+   0.7152*channel((color shr 8) and 0xff)+
+   0.0722*channel(color and 0xff)
+  val first=luminance(foreground)
+  val second=luminance(background)
+  return (maxOf(first,second)+0.05)/(minOf(first,second)+0.05)
  }
  fun save(c:Context,id:String,appearanceMode:String=APPEARANCE_FIXED):Boolean {
   if(!valid(id) || (appearanceMode!=APPEARANCE_FIXED && appearanceMode!=APPEARANCE_SYSTEM)) return false
