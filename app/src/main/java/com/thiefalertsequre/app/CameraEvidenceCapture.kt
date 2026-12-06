@@ -75,9 +75,10 @@ internal object CameraEvidenceCapture {
             .commit()
     }
 
-    fun hasPendingFailedAuthentication(context: Context): Boolean =
-        context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_PENDING_FAILURE_SOURCE, null) != null
+    fun hasPendingFailedAuthentication(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
+        return SafePreferences.string(prefs, KEY_PENDING_FAILURE_SOURCE, null) != null
+    }
 
     fun capturePendingFailedAuthentication(activity: Activity, onComplete: () -> Unit) {
         val prefs = activity.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
