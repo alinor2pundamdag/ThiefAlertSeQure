@@ -85,7 +85,7 @@ required = {
         and "<watch-login />" in (ROOT / "app/src/main/res/xml/device_admin.xml").read_text(encoding="utf-8")
         and "OwnerAuthenticationCoordinator.complete(this, proof)" in main
         and main.index("OwnerAuthenticationCoordinator.complete(this, proof)") < main.index("CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this)")
-        and "Lifecycle.State.STARTED" in camera_capture
+        and "Lifecycle.State.RESUMED" in camera_capture
         and "authenticationSucceeded && activityVisible" in camera_policy,
     "camera photos use Android Keystore AES-GCM and authenticated metadata":
         "AndroidKeyStore" in camera_vault and "AES/GCM/NoPadding" in camera_vault
@@ -94,8 +94,11 @@ required = {
         "MAX_IMAGES = 20" in camera_policy and "MAX_IMAGE_BYTES = 5 * 1024 * 1024" in camera_policy
         and "RETENTION_MS = 30L" in camera_policy,
     "camera evidence can be viewed, exported and deleted by the owner":
-        "showCameraEvidenceArchive" in settings and "exportCameraEvidence.launch" in settings
-        and "CameraEvidenceVault.delete(this, entry.id)" in settings and "CameraEvidenceVault.deleteAll(this)" in settings,
+        "showCameraEvidenceArchive" in settings
+        and "CameraEvidenceArchiveActivity" in (ROOT / "app/src/main/java/com/thiefalertsequre/app/SettingsActivity.kt").read_text(encoding="utf-8")
+        and "exportPhoto.launch" in (APP / "CameraEvidenceArchiveActivity.kt").read_text(encoding="utf-8")
+        and "CameraEvidenceVault.delete(this, entry.id)" in (APP / "CameraEvidenceArchiveActivity.kt").read_text(encoding="utf-8")
+        and "CameraEvidenceVault.deleteAll(this)" in settings,
     "camera privacy notice and policy explain the opt-in capture boundary":
         "front-camera photo evidence" in main and "CAMERA permission is requested only after that choice" in main
         and "explicitly enables front-camera photo evidence" in privacy
