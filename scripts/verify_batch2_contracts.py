@@ -145,20 +145,19 @@ checks = {
     "emergency recovery guide explains camera evidence failure boundaries":
         "front-camera evidence is not saved" in diagnostics
         and "camera failure never reverses alarm disarm" in diagnostics,
-    "dashboard keeps the enlarged shield above a fixed bottom navigation bar":
-        "dp(136), dp(136)" in dashboard and "val bottomNavigation" in dashboard
+    "dashboard keeps the enlarged shield above a fixed shared bottom navigation bar":
+        "dp(136), dp(136)" in dashboard and "DashboardNavigation.createBar" in dashboard
         and dashboard.index("LIVE PROTECTION STATUS") < dashboard.index("val bottomNavigation")
         and "shell.addView(bottomNavigation" in dashboard and "showDashboardPage" in dashboard
         and "Color.rgb(64, 177, 224)" in (APP / "ProtectionShieldView.kt").read_text(encoding="utf-8"),
-    "five primary dashboard destinations are wired":
-        all(token in dashboard for token in (
-            'addNavigationItem("Home")', 'addNavigationItem("Protect")',
-            'addNavigationItem("Devices")', 'addNavigationItem("Records")',
-            'addNavigationItem("Settings")'
+    "five primary dashboard destinations are wired through the shared navigation host":
+        all(token in (APP / "DashboardNavigation.kt").read_text(encoding="utf-8") for token in (
+            'HOME to "Home"', 'PROTECT to "Protect"', 'DEVICES to "Devices"',
+            'RECORDS to "Records"', 'SETTINGS to "Settings"'
         ))
-        and "Intent(this, DeviceIntelligenceActivity::class.java)" in dashboard
-        and "Intent(this, LocalTamperHistoryActivity::class.java)" in dashboard
-        and "Intent(this, SettingsDirectoryActivity::class.java)" in dashboard,
+        and "Intent(activity, DeviceIntelligenceActivity::class.java)" in (APP / "DashboardNavigation.kt").read_text(encoding="utf-8")
+        and "Intent(activity, LocalTamperHistoryActivity::class.java)" in (APP / "DashboardNavigation.kt").read_text(encoding="utf-8")
+        and "Intent(activity, SettingsDirectoryActivity::class.java)" in (APP / "DashboardNavigation.kt").read_text(encoding="utf-8"),
     "Home and Protect use separate visible content ranges":
         "val homeContentEnd = root.childCount" in dashboard
         and "val isHomeContent = index < homeContentEnd" in dashboard

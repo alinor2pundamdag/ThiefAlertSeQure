@@ -207,13 +207,35 @@ if "TrustedBluetoothRegistry.revision(prefs)" not in service:
     errors.append("A2 disconnect timers must retain global monitor-reset invalidation")
 
 directory_activity = (APP / "SettingsDirectoryActivity.kt").read_text(encoding="utf-8")
+navigation_helper = (APP / "DashboardNavigation.kt").read_text(encoding="utf-8")
 for required in (
-    'addNavigationItem("Home")', 'addNavigationItem("Protect")',
-    'addNavigationItem("Devices")', 'addNavigationItem("Records")',
-    'addNavigationItem("Settings")'
+    "fun createBar(", "fun wrap(", "FLAG_ACTIVITY_CLEAR_TOP",
+    "FLAG_ACTIVITY_SINGLE_TOP", "EXTRA_PAGE", "KEY_MAIN_PAGE",
+    "updateSelection", "LocalTamperHistoryActivity::class.java",
+    "SettingsDirectoryActivity::class.java"
+):
+    if required not in navigation_helper:
+        errors.append("DashboardNavigation missing shared navigation contract: " + required)
+for required in (
+    "DashboardNavigation.createBar", "DashboardNavigation.HOME",
+    "DashboardNavigation.PROTECT", "DashboardNavigation.navigate"
 ):
     if required not in main_activity:
-        errors.append("MainActivity missing fixed primary navigation destination: " + required)
+        errors.append("MainActivity missing primary navigation integration: " + required)
+for screen, key in (
+    ("DeviceIntelligenceActivity.kt", "DashboardNavigation.DEVICES"),
+    ("LocalTamperHistoryActivity.kt", "DashboardNavigation.RECORDS"),
+    ("SettingsDirectoryActivity.kt", "DashboardNavigation.SETTINGS"),
+    ("SettingsActivity.kt", "DashboardNavigation.SETTINGS"),
+    ("BluetoothCenterActivity.kt", "DashboardNavigation.DEVICES"),
+    ("ThemeActivity.kt", "DashboardNavigation.SETTINGS"),
+    ("AboutActivity.kt", "DashboardNavigation.SETTINGS"),
+    ("SetupStatusActivity.kt", "DashboardNavigation.DEVICES"),
+    ("AppearanceStudioOptionsActivity.kt", "DashboardNavigation.SETTINGS")
+):
+    source = (APP / screen).read_text(encoding="utf-8")
+    if key not in source or "DashboardNavigation.wrap" not in source:
+        errors.append(screen + " must retain primary navigation on its screen")
 for required in (
     "Search settings", 'listOf("Protection", "Device", "Privacy")',
     "SettingsActivity.EXTRA_SECTION", "renderDestinations", "markAsPageHeading()",
@@ -232,8 +254,12 @@ for section in (
         errors.append("SettingsActivity missing dedicated screen anchor: " + section)
 if "root.removeAllViews()" not in settings_activity or "selectedContent.forEach { root.addView(it) }" not in settings_activity:
     errors.append("SettingsActivity must isolate selected settings content instead of scrolling to anchors")
-if "navigationScroll" in main_activity:
-    errors.append("MainActivity must not retain horizontally scrolling dashboard navigation")
+if "scroll.smoothScrollTo(0, target.top)" in settings_activity:
+    errors.append("SettingsActivity must not use long-page anchor scrolling")
+if "dashboardPageRenderer" not in main_activity or "DashboardNavigation.EXTRA_PAGE" not in main_activity:
+    errors.append("MainActivity must restore Home/Protect after navigating from another Activity")
+if "DEVICE INTELLIGENCE" in main_activity:
+    errors.append("Device Intelligence must remain on its own destination, not lengthen Home")
 
 if errors:
     print("\n".join("ERROR: " + item for item in errors))

@@ -8,7 +8,7 @@ The integration remains on the existing v1.1.4 branch and draft PR. No merge, ta
 
 ## Primary navigation
 
-The dashboard uses a fixed five-destination bottom bar:
+The dashboard and all normal feature/settings screens use the same persistent five-destination bottom bar:
 
 1. **Home** — live protection status, device summary, and owner-authentication controls.
 2. **Protect** — managed-device hardening and reliability/system-access controls.
@@ -16,7 +16,7 @@ The dashboard uses a fixed five-destination bottom bar:
 4. **Records** — authenticated local tamper history.
 5. **Settings** — categorized settings directory.
 
-Home and Protect are separate visibility-scoped pages in the same activity. The bar remains outside the content ScrollView so it is not displaced by page content. The previous horizontal anchor-navigation strip is removed.
+Home and Protect are separate visibility-scoped pages in the same activity. Devices, Records, and Settings reuse their existing Activities while retaining the same bottom bar. Navigation preserves the selected Home/Protect page when returning from a secondary destination. The bar remains outside the content ScrollView so it is not displaced by page content. The previous horizontal anchor-navigation strip is removed.
 
 ## Settings directory
 

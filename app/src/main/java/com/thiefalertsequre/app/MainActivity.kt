@@ -17,7 +17,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.ImageView
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -44,8 +43,8 @@ class MainActivity : FragmentActivity() {
     private var biometricPrompt: BiometricPrompt? = null
     private var autoAuthenticationRequested = false
     private var lastBatchThreeRefreshAt = 0L
-    private val navigationTabs = linkedMapOf<String, MaterialButton>()
-    private val navigationDescriptions = linkedMapOf<String, String>()
+    private var dashboardBottomNavigation: LinearLayout? = null
+    private var dashboardPageRenderer: ((String) -> Unit)? = null
 
     private val notificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -242,8 +241,6 @@ class MainActivity : FragmentActivity() {
         root.addView(label("Protection that stays\non this device.", 30f, getColor(R.color.tas_text), true).markAsPageHeading(), matchWrap())
         root.addView(space(8))
         root.addView(label("LOCAL SECURITY  •  NO ACCOUNT  •  NO BACKEND", 10f, getColor(R.color.tas_muted), true), matchWrap())
-        var hardeningAnchor: View? = null
-        var authenticationEvidenceAnchor: View? = null
 
         val statusCard = card()
         val statusContent = column()
@@ -271,29 +268,7 @@ class MainActivity : FragmentActivity() {
         // a horizontally scrolling row of anchors.
         root.addView(space(12))
 
-        root.addView(sectionTitle("DEVICE INTELLIGENCE"), matchWrap())
-        root.addView(space(10))
-        val intelligenceCard = card()
-        val intelligenceContent = column()
-        intelligenceContent.setPadding(dp(16), dp(16), dp(16), dp(16))
-        intelligenceContent.addView(label(
-            "Automatically inspect this phone's Bluetooth controller, Android platform, sensors, hardware, resources, and protection-related readiness. Each capability has its own organized page.",
-            13f, getColor(R.color.tas_muted), false
-        ), matchWrap())
-        intelligenceContent.addView(space(12))
-        intelligenceContent.addView(outlinedButton("Open Bluetooth capability center") {
-            startActivity(Intent(this, BluetoothCenterActivity::class.java))
-        }, matchWrap())
-        intelligenceContent.addView(space(8))
-        intelligenceContent.addView(outlinedButton("Open Device Intelligence") {
-            startActivity(Intent(this, DeviceIntelligenceActivity::class.java))
-        }, matchWrap())
-        intelligenceCard.addView(intelligenceContent)
-        root.addView(intelligenceCard, matchWrap())
-        root.addView(space(20))
-
         val authenticationTitle = sectionTitle("OWNER AUTHENTICATION")
-        authenticationEvidenceAnchor = authenticationTitle
         root.addView(authenticationTitle, matchWrap())
         root.addView(space(10))
         biometricButton = button("Use fingerprint or supported strong face") { authenticateBiometric() }
@@ -321,7 +296,6 @@ class MainActivity : FragmentActivity() {
         root.addView(sectionTitle("DEVICE HARDENING"), matchWrap())
         root.addView(space(10))
         val hardeningCard = card()
-        hardeningAnchor = hardeningCard
         val hardeningContent = column()
         hardeningContent.setPadding(dp(16), dp(16), dp(16), dp(16))
         hardeningContent.addView(label("Managed-device lockdown", 17f, getColor(R.color.tas_text), true), matchWrap())
@@ -394,32 +368,6 @@ class MainActivity : FragmentActivity() {
         shell.addView(scroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
-        val bottomNavigation = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            setBackgroundColor(getColor(R.color.tas_surface))
-        }
-        fun addNavigationItem(title: String, action: () -> Unit) {
-            val item = MaterialButton(this).apply {
-                text = title
-                isAllCaps = false
-                setTextSize(10f)
-                minHeight = dp(48)
-                minWidth = 0
-                insetTop = 0
-                insetBottom = 0
-                cornerRadius = dp(10)
-                setPadding(dp(2), 0, dp(2), 0)
-                backgroundTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.tas_surface_variant))
-                setTextColor(getColor(R.color.tas_text))
-                setOnClickListener { action() }
-            }
-            bottomNavigation.addView(item, LinearLayout.LayoutParams(0, dp(50), 1f).apply {
-                marginStart = dp(2)
-                marginEnd = dp(2)
-            })
-        }
         fun showDashboardPage(protectPage: Boolean) {
             for (index in 0 until root.childCount) {
                 val isHomeContent = index < homeContentEnd
@@ -428,19 +376,28 @@ class MainActivity : FragmentActivity() {
             }
             scroll.scrollTo(0, 0)
         }
-        addNavigationItem("Home") { showDashboardPage(false) }
-        addNavigationItem("Protect") { showDashboardPage(true) }
-        addNavigationItem("Devices") { startActivity(Intent(this, DeviceIntelligenceActivity::class.java)) }
-        addNavigationItem("Records") { startActivity(Intent(this, LocalTamperHistoryActivity::class.java)) }
-        addNavigationItem("Settings") { startActivity(Intent(this, SettingsDirectoryActivity::class.java)) }
+        val initialPage = DashboardNavigation.mainPage(this)
+        dashboardPageRenderer = { page -> showDashboardPage(page == DashboardNavigation.PROTECT) }
+        lateinit var bottomNavigation: LinearLayout
+        bottomNavigation = DashboardNavigation.createBar(this, initialPage) { key ->
+            when (key) {
+                DashboardNavigation.HOME, DashboardNavigation.PROTECT -> {
+                    DashboardNavigation.selectMainPage(this, key)
+                    showDashboardPage(key == DashboardNavigation.PROTECT)
+                    DashboardNavigation.updateSelection(bottomNavigation, key)
+                }
+                else -> DashboardNavigation.navigate(this, key)
+            }
+        }
+        dashboardBottomNavigation = bottomNavigation
         shell.addView(bottomNavigation, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
-        showDashboardPage(false)
+        showDashboardPage(initialPage == DashboardNavigation.PROTECT)
         setContentView(shell)
         AndroidDeviceCompatibility.applySystemBarInsets(shell)
         ThemeRuntime.apply(this, shell)
-        refreshNavigationSelection()
+        dashboardBottomNavigation?.let { DashboardNavigation.updateSelection(it, DashboardNavigation.mainPage(this)) }
         setupSummary.text = SetupStatusSnapshot.read(this).dashboardSummary()
         reconcileCharging()
         render()
@@ -462,9 +419,10 @@ class MainActivity : FragmentActivity() {
         ManagedProtectionController.startIfConfigured(this)
         if (!::status.isInitialized) return
         ThemeRuntime.apply(this, window.decorView)
+        dashboardBottomNavigation?.let { DashboardNavigation.updateSelection(it, DashboardNavigation.mainPage(this)) }
         if (::setupSummary.isInitialized) setupSummary.text = SetupStatusSnapshot.read(this).dashboardSummary()
         render()
-        refreshNavigationSelection()
+        dashboardBottomNavigation?.let { DashboardNavigation.updateSelection(it, DashboardNavigation.mainPage(this)) }
         launchAutomaticOwnerAuthenticationIfNeeded()
         status.removeCallbacks(ticker)
         status.post(ticker)
@@ -473,6 +431,13 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        intent.getStringExtra(DashboardNavigation.EXTRA_PAGE)
+            ?.takeIf { it == DashboardNavigation.HOME || it == DashboardNavigation.PROTECT }
+            ?.let { page ->
+                DashboardNavigation.selectMainPage(this, page)
+                dashboardPageRenderer?.invoke(page)
+                dashboardBottomNavigation?.let { DashboardNavigation.updateSelection(it, page) }
+            }
         launchAutomaticOwnerAuthenticationIfNeeded()
     }
 
@@ -1191,48 +1156,6 @@ class MainActivity : FragmentActivity() {
         minHeight = dp(54)
         setTextSize(14f)
         setOnClickListener { action() }
-    }
-
-    private fun navigationTab(value: String, description: String, key: String, action: () -> Unit) = MaterialButton(this).apply {
-        tag = value
-        contentDescription = "Open $description"
-        navigationTabs[key] = this
-        navigationDescriptions[key] = description
-        isAllCaps = false
-        cornerRadius = dp(13)
-        minHeight = dp(48)
-        minWidth = dp(48)
-        insetTop = 0
-        insetBottom = 0
-        setPadding(dp(11), 0, dp(11), 0)
-        setTextSize(12f)
-        strokeColor = android.content.res.ColorStateList.valueOf(getColor(R.color.tas_primary))
-        setOnClickListener {
-            getSharedPreferences("dashboard_navigation_v1", MODE_PRIVATE).edit()
-                .putString("selected_tab", key).apply()
-            refreshNavigationSelection()
-            action()
-        }
-    }
-
-    private fun refreshNavigationSelection() {
-        val selected = SafePreferences.string(
-            getSharedPreferences("dashboard_navigation_v1", MODE_PRIVATE),
-            "selected_tab",
-            "bluetooth"
-        ) ?: "bluetooth"
-        navigationTabs.forEach { (key, tab) ->
-            val active = key == selected
-            tab.text = (if (active) "● " else "") + (tab.tag as? String).orEmpty()
-            tab.isSelected = active
-            tab.contentDescription = "Open ${navigationDescriptions[key].orEmpty()}" +
-                if (active) ", selected" else ""
-            tab.strokeWidth = dp(if (active) 2 else 1)
-            tab.backgroundTintList = android.content.res.ColorStateList.valueOf(
-                getColor(if (active) R.color.tas_surface_variant else R.color.tas_surface)
-            )
-            tab.setTextColor(getColor(if (active) R.color.tas_primary else R.color.tas_text))
-        }
     }
 
     private fun outlinedButton(value: String, action: () -> Unit) = MaterialButton(this).apply {
