@@ -40,6 +40,21 @@ class ThemeStoreTest {
         assertEquals(60, ThemeStore.all.count { it.mode == "Light" })
     }
 
+    @Test fun systemAutoVariantsPreserveThemeIdentityAndAaContrast() {
+        ThemeStore.all.forEach { base ->
+            listOf(true, false).forEach { night ->
+                val palette = ThemeStore.systemPalette(base, night)
+                assertEquals(base.id, palette.id)
+                assertEquals(if (night) "Dark" else "Light", palette.mode)
+                assertAa(palette, "primary/surface", contrast(palette.primary, palette.surface))
+                assertAa(palette, "onPrimary/primary", contrast(palette.onPrimary, palette.primary))
+                assertAa(palette, "success/surface", contrast(palette.success, palette.surface))
+                assertAa(palette, "warning/surface", contrast(palette.warning, palette.surface))
+                assertAa(palette, "danger/surface", contrast(palette.danger, palette.surface))
+            }
+        }
+    }
+
     @Test fun defaultResourceColorsMapIntoEveryTheme() {
         val source = ThemeStore.all.first { it.id == ThemeStore.DEFAULT_ID }
         ThemeStore.all.forEach { target ->
