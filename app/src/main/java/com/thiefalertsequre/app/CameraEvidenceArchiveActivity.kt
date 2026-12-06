@@ -153,29 +153,6 @@ class CameraEvidenceArchiveActivity : FragmentActivity() {
         selectedId = id
         clearBitmap()
         render()
-        io.execute {
-            val bytes = runCatching { CameraEvidenceVault.read(this, id) }.getOrNull()
-            val bitmap = if (bytes == null) null else try {
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            } finally {
-                bytes.fill(0)
-            }
-            runOnUiThread {
-                if (isFinishing || isDestroyed || selectedId != id) {
-                    runCatching { bitmap?.recycle() }
-                    return@runOnUiThread
-                }
-                if (bitmap == null) {
-                    android.widget.Toast.makeText(this, "Photo failed its integrity check or could not be decoded.", android.widget.Toast.LENGTH_LONG).show()
-                    selectedId = null
-                    render()
-                } else {
-                    displayedBitmap = bitmap
-                    bitmapEntryId = id
-                    render()
-                }
-            }
-        }
     }
 
     private fun renderDetail(root: LinearLayout, palette: ThemePalette, id: String) {
@@ -197,6 +174,10 @@ class CameraEvidenceArchiveActivity : FragmentActivity() {
         val bitmap = displayedBitmap.takeIf { bitmapEntryId == id }
         if (bitmap == null) {
             addText(root, "Decrypting and verifying photo…", 13f, palette.muted)
+            if (bitmapEntryId != "loading:$id") {
+                bitmapEntryId = "loading:$id"
+                loadPhoto(id)
+            }
         } else {
             root.addView(ImageView(this).apply {
                 contentDescription = "Decrypted front-camera evidence photo"
@@ -219,6 +200,32 @@ class CameraEvidenceArchiveActivity : FragmentActivity() {
             clearBitmap()
             render()
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+    }
+
+    private fun loadPhoto(id: String) {
+        io.execute {
+            val bytes = runCatching { CameraEvidenceVault.read(this, id) }.getOrNull()
+            val bitmap = if (bytes == null) null else try {
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            } finally {
+                bytes.fill(0)
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || selectedId != id) {
+                    runCatching { bitmap?.recycle() }
+                    return@runOnUiThread
+                }
+                if (bitmap == null) {
+                    bitmapEntryId = null
+                    android.widget.Toast.makeText(this, "Photo failed its integrity check or could not be decoded.", android.widget.Toast.LENGTH_LONG).show()
+                    selectedId = null
+                } else {
+                    displayedBitmap = bitmap
+                    bitmapEntryId = id
+                }
+                render()
+            }
+        }
     }
 
     private fun exportEntry(uri: android.net.Uri, id: String) {
