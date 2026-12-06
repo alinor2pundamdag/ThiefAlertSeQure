@@ -78,13 +78,13 @@ required = {
         and "requestCameraEvidencePermission.launch(Manifest.permission.CAMERA)" in settings
         and "CAMERA permission is requested only after you choose Enable" in settings,
     "photo capture is gated by successful authentication and a visible Activity":
-        "CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this)" in main
+        "CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this@MainActivity)" in main
         and "captureAfterFailedAuthentication" in main
         and "capturePendingFailedAuthentication" in main
         and "onPasswordFailed" in (APP / "ThiefAlertAdminReceiver.kt").read_text(encoding="utf-8")
         and "<watch-login />" in (ROOT / "app/src/main/res/xml/device_admin.xml").read_text(encoding="utf-8")
         and "OwnerAuthenticationCoordinator.complete(this, proof)" in main
-        and main.index("OwnerAuthenticationCoordinator.complete(this, proof)") < main.index("CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this)")
+        and main.index("OwnerAuthenticationCoordinator.complete(this, proof)") < main.index("CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this@MainActivity)")
         and "Lifecycle.State.RESUMED" in camera_capture
         and "(authenticationSucceeded || authenticationFailed) && activityVisible" in camera_policy,
     "camera photos use Android Keystore AES-GCM and authenticated metadata":
