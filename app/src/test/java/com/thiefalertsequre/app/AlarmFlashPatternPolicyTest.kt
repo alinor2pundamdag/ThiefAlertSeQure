@@ -25,8 +25,6 @@ class AlarmFlashPatternPolicyTest {
         assertEquals(8, AlarmFlashPatternPolicy.torchStrengthLevel(100, 8))
         assertEquals(51, AlarmFlashPatternPolicy.percentForTorchStrength(4, 7))
         assertEquals(100, AlarmFlashPatternPolicy.percentForTorchStrength(1, 1))
-        assertEquals(50, AlarmFlashPatternPolicy.percentForTorchStrength(4, 7))
-        assertEquals(100, AlarmFlashPatternPolicy.percentForTorchStrength(1, 1))
         assertEquals(1, AlarmFlashPatternPolicy.torchStrengthLevel(100, 1))
         (1..100).forEach { assertTrue(AlarmFlashPatternPolicy.torchStrengthLevel(it, 8) in 1..8) }
     }
