@@ -315,15 +315,24 @@ class SettingsActivity : FragmentActivity() {
         val flashHardware = AlarmFlashController.hardwareStatus(this)
         val defaultStrengthPercent = AlarmFlashPatternPolicy.percentForTorchStrength(flashHardware.defaultStrength, flashHardware.maximumStrength)
         val savedStrengthPercent = AlarmFlashPatternPolicy.strengthPercent(this, defaultStrengthPercent)
+        val brightnessSupported = flashHardware.available && flashHardware.strengthControlSupported
+        val brightnessUnavailable = !flashHardware.available
         addFlashPercentControl(
-            if (flashHardware.strengthControlSupported) "Flash brightness" else "Flash brightness (not applied)",
-            savedStrengthPercent,
-            if (flashHardware.strengthControlSupported) {
-                "Left: 1% (lowest hardware level)    Right: 100% (maximum hardware level)."
-            } else {
-                "Left: 1%    Right: 100%. Disabled: this device does not expose adjustable torch strength; actual output remains at the hardware default."
+            when {
+                brightnessUnavailable -> "Flash brightness (unavailable)"
+                brightnessSupported -> "Flash brightness"
+                else -> "Flash brightness (not applied)"
             },
-            enabled = flashHardware.strengthControlSupported,
+            savedStrengthPercent,
+            when {
+                brightnessUnavailable ->
+                    "Left: 1%    Right: 100%. Disabled: no camera LED/torch hardware was detected on this device."
+                brightnessSupported ->
+                    "Left: 1% (lowest hardware level)    Right: 100% (maximum hardware level)."
+                else ->
+                    "Left: 1%    Right: 100%. Disabled: this device does not expose adjustable torch strength; actual output remains at the hardware default."
+            },
+            enabled = brightnessSupported,
             save = { value ->
                 val saved = AlarmFlashPatternPolicy.saveStrengthPercent(this, value)
                 if (saved) {
@@ -334,7 +343,12 @@ class SettingsActivity : FragmentActivity() {
                 saved
             }
         )
-        if (!flashHardware.strengthControlSupported) {
+        if (brightnessUnavailable) {
+            root.addView(text(
+                "No camera LED/torch hardware was detected. CFA cannot produce a flash alert on this device; alarm audio and haptics remain independent.",
+                12f, R.color.tas_muted
+            ))
+        } else if (!brightnessSupported) {
             root.addView(text(
                 "Brightness adjustment is unsupported on this device. The saved percentage is a preference only and is NOT applied; CFA uses the real hardware default. Speed and ON/OFF remain available.",
                 12f, R.color.tas_muted
