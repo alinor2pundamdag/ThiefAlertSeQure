@@ -20,7 +20,7 @@ object NavigationMotion {
             .scaleX(0.965f)
             .scaleY(0.965f)
             .alpha(0.72f)
-            .setDuration(65L)
+            .setDuration(45L)
             .withEndAction {
                 changePage()
                 view.scaleX = 0.965f
@@ -30,7 +30,7 @@ object NavigationMotion {
                     .scaleX(1f)
                     .scaleY(1f)
                     .alpha(1f)
-                    .setDuration(105L)
+                    .setDuration(90L)
                     .start()
             }
             .start()
