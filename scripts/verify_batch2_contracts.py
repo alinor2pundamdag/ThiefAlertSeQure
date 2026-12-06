@@ -41,15 +41,21 @@ checks = {
     "managed lockdown preserves Keyguard and verifies full emergency navigation restoration":
         "getLockTaskFeatures(admin) == DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD" in managed
         and "dpm.getLockTaskFeatures(admin) == emergencyFeatures" in managed,
-    "seven named plus one custom flash pattern exist":
-        all(f"{name}(" in flash for name in ("STEADY", "SLOW", "NORMAL", "FAST", "BURST", "SOS", "ALTERNATING", "CUSTOM")),
-    "flash speed and custom ON/OFF cadence are persisted and applied by the torch controller":
-        "speedPercent(context)" in flash_controller and "customTimings(context)" in flash_controller
-        and "saveCustomTimings" in flash and "speedPercent: Int" in flash,
+    "CFA speed and strength use one persistent 1..100 percent policy":
+        "coerceIn(1, 100)" in flash and "saveSpeedPercent" in flash
+        and "saveStrengthPercent" in flash and "delayMs(speedPercent)" in flash_controller
+        and "torchStrengthLevel(strengthPercent, maximumTorchStrength)" in flash_controller
+        and "customTimings" not in flash_controller and "AlarmFlashPattern." not in flash_controller,
+    "legacy pattern and custom-timing preferences are removed during speed migration":
+        '.remove("pattern")' in flash and '.remove("custom_on_ms")' in flash
+        and '.remove("custom_off_ms")' in flash and "migrateLegacySpeedPercent" in flash,
     "flash preview is time-bounded and hardware availability is checked":
-        "previewFlashPattern" in (APP / "SettingsActivity.kt").read_text(encoding="utf-8")
-        and "postDelayed(stop, 5_000L)" in (APP / "SettingsActivity.kt").read_text(encoding="utf-8")
-        and "hasFlashHardware" in flash_controller,
+        "previewFlashPattern" in settings and "postDelayed(stop, 5_000L)" in settings
+        and "hardwareStatus(this)" in settings and "hasFlashHardware" in flash_controller,
+    "CFA master switch is persisted and active alarm settings refresh immediately":
+        "AlarmFlashSettings.setEnabled" in settings and "ACTION_REFRESH_FLASH" in settings
+        and "intent?.action == ACTION_REFRESH_FLASH" in alarm
+        and "flashController?.stop()" in alarm,
     "secondary alarm loops independently with an owner-controlled toggle":
         "media.isLooping = true" in (APP / "AlarmService.kt").read_text(encoding="utf-8")
         and "syncSecondaryAlarm" in (APP / "AlarmService.kt").read_text(encoding="utf-8")
@@ -58,12 +64,16 @@ checks = {
         "AlarmHapticsPolicy.waveform" in (APP / "AlarmService.kt").read_text(encoding="utf-8")
         and "Independent repeating vibration" in (APP / "SettingsActivity.kt").read_text(encoding="utf-8")
         and "AlarmHapticPattern.entries" in (APP / "AlarmHapticsPolicy.kt").read_text(encoding="utf-8"),
-    "flash pattern policy drives the torch controller":
-        "AlarmFlashPatternPolicy.delayMs" in flash_controller and "AlarmFlashPatternPolicy.nextTorchState" in flash_controller,
-    "torch output monitoring detects external interruptions and unavailable hardware":
+    "one CFA controller applies speed and hardware-backed brightness":
+        "AlarmFlashPatternPolicy.delayMs(speedPercent)" in flash_controller
+        and "turnOnTorchWithStrengthLevel" in flash_controller
+        and "FLASH_INFO_STRENGTH_MAXIMUM_LEVEL" in flash_controller
+        and "Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU" in flash_controller,
+    "torch output callback handles unavailable hardware without mutating pulse state":
         "CameraManager.TorchCallback" in flash_controller
-        and "alarm_flash_external_interruption" in flash_controller
-        and "alarm_flash_output_unavailable" in flash_controller,
+        and "onTorchModeUnavailable" in flash_controller
+        and "alarm_flash_output_unavailable" in flash_controller
+        and "stopPulseThread()" in flash_controller,
     "optional flash failure remains independent of audio alarm":
         "Failure to access a flash unit never blocks or stops alarm audio" in alarm,
     "severe thermal status suppresses flash while preserving alarm audio":
@@ -118,10 +128,12 @@ checks = {
         and "integritySnapshot()" in diagnostics and "verifyIntegrity(this)" in diagnostics,
     "dependency map and emergency recovery guide are available":
         "FEATURE DEPENDENCY MAP" in diagnostics and "showEmergencyRecoveryGuide" in diagnostics,
-    "front-camera photo evidence runs only after successful visible owner authentication":
+    "front-camera photo evidence runs only after successful visible owner authentication and releases CFA torch first":
         "CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this)" in dashboard
         and "OwnerAuthenticationCoordinator.complete(this, proof)" in dashboard
         and dashboard.index("OwnerAuthenticationCoordinator.complete(this, proof)") < dashboard.index("CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this)")
+        and "CameraFlashRuntime.stopBeforeCameraCapture()" in camera_capture
+        and "CameraFlashRuntime.claim(this)" in flash_controller
         and "Lifecycle.State.STARTED" in camera_capture
         and "LifecycleEventObserver" in camera_capture and "Lifecycle.Event.ON_STOP" in camera_capture
         and "activityVisible.get()" in camera_capture,
