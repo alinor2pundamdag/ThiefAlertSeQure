@@ -20,6 +20,7 @@ internal class AlarmFlashController(
     private val context: Context,
     private val onEvent: (String, String) -> Unit
 ) {
+    private val torchLock = Any()
     private var pulseThread: HandlerThread? = null
     private var pulseHandler: Handler? = null
 
@@ -61,16 +62,18 @@ internal class AlarmFlashController(
 
     private val pulse = object : Runnable {
         override fun run() {
-            if (!running) return
-            val id = cameraId ?: run { stop(); return }
-            val nextOn = !torchOn
-            try {
-                if (nextOn) turnTorchOn(id) else cameraManager.setTorchMode(id, false)
-                torchOn = nextOn
-                pulseHandler?.postDelayed(this, AlarmFlashPatternPolicy.delayMs(speedPercent))
-            } catch (error: Exception) {
-                report("alarm_flash_interrupted", error.javaClass.simpleName + ": " + error.message)
-                stop()
+            synchronized(torchLock) {
+                if (!running) return
+                val id = cameraId ?: run { stop(); return }
+                val nextOn = !torchOn
+                try {
+                    if (nextOn) turnTorchOn(id) else cameraManager.setTorchMode(id, false)
+                    torchOn = nextOn
+                    pulseHandler?.postDelayed(this, AlarmFlashPatternPolicy.delayMs(speedPercent))
+                } catch (error: Exception) {
+                    report("alarm_flash_interrupted", error.javaClass.simpleName + ": " + error.message)
+                    stop()
+                }
             }
         }
     }
@@ -121,20 +124,22 @@ internal class AlarmFlashController(
     }
 
     fun stop() {
-        running = false
-        pulseHandler?.removeCallbacks(pulse)
-        val id = cameraId
-        if (id != null && torchOn) {
-            runCatching { cameraManager.setTorchMode(id, false) }
-                .onFailure { report("alarm_flash_stop_failed", it.javaClass.simpleName + ": " + it.message) }
+        synchronized(torchLock) {
+            running = false
+            pulseHandler?.removeCallbacks(pulse)
+            val id = cameraId
+            if (id != null && torchOn) {
+                runCatching { cameraManager.setTorchMode(id, false) }
+                    .onFailure { report("alarm_flash_stop_failed", it.javaClass.simpleName + ": " + it.message) }
+            }
+            unregisterCallback()
+            val hadState = cameraId != null || torchOn
+            torchOn = false
+            cameraId = null
+            stopPulseThread()
+            CameraFlashRuntime.release(this)
+            if (hadState) report("alarm_flash_stopped", "CFA torch switched off because its owner stopped")
         }
-        unregisterCallback()
-        val hadState = cameraId != null || torchOn
-        torchOn = false
-        cameraId = null
-        stopPulseThread()
-        CameraFlashRuntime.release(this)
-        if (hadState) report("alarm_flash_stopped", "CFA torch switched off because its owner stopped")
     }
 
     private fun unregisterCallback() {
