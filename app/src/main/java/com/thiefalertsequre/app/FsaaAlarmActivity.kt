@@ -28,6 +28,8 @@ class FsaaAlarmActivity : Activity() {
     private var authHandoffStarted = false
     private var dashboardWebView: WebView? = null
     private var keyguardDismissInFlight = false
+    private var presentationStartedAtEpochMs = 0L
+    private var resumeNeedsFreshPresentation = false
     private val phaseHandler = Handler(Looper.getMainLooper())
     private var countdownView: TextView? = null
     private var blackScreenView: View? = null
@@ -76,6 +78,7 @@ class FsaaAlarmActivity : Activity() {
             finish()
             return
         }
+        presentationStartedAtEpochMs = System.currentTimeMillis()
         applyLockScreenPresentation()
         val webView = WebView(this).apply {
             settings.javaScriptEnabled = false
@@ -155,6 +158,10 @@ class FsaaAlarmActivity : Activity() {
             finish()
             return
         }
+        if (resumeNeedsFreshPresentation) {
+            presentationStartedAtEpochMs = System.currentTimeMillis()
+            resumeNeedsFreshPresentation = false
+        }
         renderAlarmPhase()
         phaseHandler.removeCallbacks(phaseTicker)
         phaseHandler.post(phaseTicker)
@@ -164,14 +171,19 @@ class FsaaAlarmActivity : Activity() {
         }
     }
 
+    override fun onPause() {
+        resumeNeedsFreshPresentation = true
+        phaseHandler.removeCallbacks(phaseTicker)
+        super.onPause()
+    }
+
     private fun renderAlarmPhase() {
         if (!isAlarmActive()) {
             countdownView?.visibility = View.GONE
             blackScreenView?.visibility = View.VISIBLE
             return
         }
-        val startedAt = ProtectionStore(this).read().changedAtEpochMs
-        val remaining = AlarmPresentationPolicy.remainingCountdownMs(startedAt, System.currentTimeMillis())
+        val remaining = AlarmPresentationPolicy.remainingCountdownMs(presentationStartedAtEpochMs, System.currentTimeMillis())
         if (remaining <= 0L) {
             countdownView?.visibility = View.GONE
             blackScreenView?.visibility = View.VISIBLE
