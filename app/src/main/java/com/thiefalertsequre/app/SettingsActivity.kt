@@ -268,7 +268,7 @@ class SettingsActivity : FragmentActivity() {
         root.addView(soundsFlashHeading)
         root.addView(space(6))
         root.addView(text(
-            "Enabled by default, the rear camera LED pulses slowly only while the theft alarm is latched. It uses Android's torch API without camera permission and never captures photos or video. Flash hardware and availability vary by device; the sound alarm remains independent. Disable this option if flashing light is unsuitable for you.",
+            "When enabled, the rear camera LED pulses only while the theft alarm is latched, using the selected 1–100% speed and hardware-supported brightness. It uses Android's torch API without CAMERA permission and never captures photos or video. Actual output remains subject to device hardware, Android camera access, and thermal limits; alarm audio and haptics remain independent.",
             13f, R.color.tas_muted
         ))
         val flashEnabled = AlarmFlashSettings.isEnabled(this)
@@ -1529,6 +1529,9 @@ class SettingsActivity : FragmentActivity() {
 
     private fun refreshAlarmFlashSettings() {
         if (ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED) {
+            // Persisted settings are already authoritative. Switch the old torch
+            // off synchronously before asking AlarmService to apply the new state.
+            CameraFlashRuntime.stopActive()
             runCatching {
                 ContextCompat.startForegroundService(
                     this, Intent(this, AlarmService::class.java).setAction(AlarmService.ACTION_REFRESH_FLASH)
