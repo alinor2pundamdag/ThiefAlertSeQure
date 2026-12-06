@@ -159,7 +159,7 @@ class CameraEvidenceArchiveActivity : FragmentActivity() {
             return
         }
         addText(root, "PHOTO DETAILS", 11f, palette.primary, true)
-        addText(root, "Verified encrypted photo", 24f, palette.text, true)
+        addText(root, if (displayedBitmap != null && bitmapEntryId == id) "Verified encrypted photo" else "Encrypted photo details", 24f, palette.text, true)
         val triggerLabel = when {
             entry.trigger.contains("device_credential") -> "Failed device PIN / pattern / password"
             entry.trigger.contains("biometric") -> "Failed in-app biometric authentication"
