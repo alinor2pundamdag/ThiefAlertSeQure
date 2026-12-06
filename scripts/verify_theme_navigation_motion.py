@@ -42,6 +42,29 @@ assert "registerActivityLifecycleCallbacks(this)" in app_source
 assert "ThemeRuntime.apply(activity, activity.window.decorView)" in app_source
 assert "activity is ThemeActivity" in app_source, "Theme preview must remain isolated until Apply"
 
+# Window transitions do not animate page changes implemented by changing child visibility.
+# Require the same short zoom motion to be wired into every in-Activity page selector.
+motion_source = (ROOT / "app/src/main/java/com/thiefalertsequre/app/NavigationMotion.kt").read_text()
+assert "scaleX(0.965f)" in motion_source and "scaleY(0.965f)" in motion_source
+assert "setDuration(65L)" in motion_source and "setDuration(105L)" in motion_source
+assert "AppearanceStudioStore.reduceMotion" in motion_source
+
+dashboard_navigation = (ROOT / "app/src/main/java/com/thiefalertsequre/app/DashboardNavigation.kt").read_text()
+assert "val palette = ThemeStore.get(bar.context)" in dashboard_navigation
+assert "palette.primary" in dashboard_navigation and "palette.variant" in dashboard_navigation
+
+main_activity = (ROOT / "app/src/main/java/com/thiefalertsequre/app/MainActivity.kt").read_text()
+assert "NavigationMotion.zoom(scroll, applyPage)" in main_activity
+assert "animate = true" in main_activity
+
+device_intelligence = (ROOT / "app/src/main/java/com/thiefalertsequre/app/DeviceIntelligenceActivity.kt").read_text()
+assert "NavigationMotion.zoom(host)" in device_intelligence
+assert "val palette = ThemeStore.get(this)" in device_intelligence
+
+settings_directory = (ROOT / "app/src/main/java/com/thiefalertsequre/app/SettingsDirectoryActivity.kt").read_text()
+assert "NavigationMotion.zoom(grid)" in settings_directory
+assert "private val palette: ThemePalette get() = ThemeStore.get(this)" in settings_directory
+
 theme_store = (ROOT / "app/src/main/java/com/thiefalertsequre/app/ThemeStore.kt").read_text()
 assert "fun selected(c:Context)" in theme_store
 assert "ThemeStore.selected(a)" in theme_store
