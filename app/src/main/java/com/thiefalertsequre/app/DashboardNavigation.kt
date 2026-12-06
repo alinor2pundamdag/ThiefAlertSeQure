@@ -69,9 +69,7 @@ object DashboardNavigation {
                 insetBottom = 0
                 cornerRadius = dp(activity, 10)
                 setPadding(dp(activity, 2), 0, dp(activity, 2), 0)
-                setOnClickListener {
-                    if (!isSelected) onSelect(key)
-                }
+                setOnClickListener { onSelect(key) }
             }
             bar.addView(button, LinearLayout.LayoutParams(0, dp(activity, 50), 1f).apply {
                 marginStart = dp(activity, 2)

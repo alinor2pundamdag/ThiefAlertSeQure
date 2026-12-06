@@ -12,7 +12,7 @@ The dashboard and all normal feature/settings screens use the same persistent fi
 
 1. **Home** — live protection status, device summary, and owner-authentication controls.
 2. **Protect** — managed-device hardening and reliability/system-access controls.
-3. **Devices** — Android/device intelligence.
+3. **Devices** — Android/device intelligence, split into Overview, Hardware, Reliability, and Diagnostics tabs; verified setup status is split into Alarm, Security, Background, and Bluetooth categories.
 4. **Records** — authenticated local tamper history.
 5. **Settings** — categorized settings directory.
 

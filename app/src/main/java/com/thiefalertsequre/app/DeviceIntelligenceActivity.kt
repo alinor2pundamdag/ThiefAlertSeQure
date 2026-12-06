@@ -19,6 +19,7 @@ import android.os.PowerManager
 import android.os.StatFs
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -36,6 +37,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 class DeviceIntelligenceActivity : FragmentActivity() {
     private lateinit var root: LinearLayout
     private lateinit var rootStatusView: TextView
+    private val sectionContainers = linkedMapOf<String, LinearLayout>()
+    private val sectionPages = linkedMapOf<String, ScrollView>()
+    private val sectionTabs = linkedMapOf<String, MaterialButton>()
+    private var selectedSection = "overview"
     private val rootCheckExecutor = BoundedSerialExecutor.create(
         queueCapacity = 1,
         backpressureTimeoutMs = 100L,
@@ -57,17 +62,69 @@ class DeviceIntelligenceActivity : FragmentActivity() {
     }
 
     private fun render() {
-        val scroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(getColor(R.color.tas_background)) }
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(22), dp(20), dp(30)) }
-        scroll.addView(root)
-        root.addView(button("‹  Back") { finish() }, matchWrap())
-        root.addView(space(18))
-        root.addView(label("DEVICE CAPABILITY CENTER", 11f, R.color.tas_primary, true), matchWrap())
-        root.addView(space(6))
-        root.addView(label("Device Intelligence", 29f, R.color.tas_text, true).markAsPageHeading(), matchWrap())
-        root.addView(space(8))
-        root.addView(label("A local profile of this phone's hardware, Android platform, resources, sensors, and protection-related system readiness. Refresh anytime; nothing is uploaded.", 14f, R.color.tas_muted, false), matchWrap())
-        root.addView(space(16))
+        val contentShell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(getColor(R.color.tas_background))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(8))
+        }
+        header.addView(button("‹  Back") { finish() }, matchWrap())
+        header.addView(space(8))
+        header.addView(label("DEVICE CAPABILITY CENTER", 11f, R.color.tas_primary, true), matchWrap())
+        header.addView(space(4))
+        header.addView(label("Device Intelligence", 26f, R.color.tas_text, true).markAsPageHeading(), matchWrap())
+        header.addView(space(5))
+        header.addView(label("Local hardware, Android and protection readiness. Nothing is uploaded.", 13f, R.color.tas_muted, false), matchWrap())
+
+        sectionContainers.clear()
+        sectionPages.clear()
+        sectionTabs.clear()
+        val tabRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(10), dp(4), dp(10), dp(8))
+        }
+        val pageHost = FrameLayout(this)
+        listOf(
+            "overview" to "Overview",
+            "hardware" to "Hardware",
+            "reliability" to "Reliability",
+            "diagnostics" to "Diagnostics"
+        ).forEach { (key, title) ->
+            val page = ScrollView(this).apply { isFillViewport = true; visibility = View.GONE }
+            val pageRoot = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(18), dp(12), dp(18), dp(24))
+            }
+            page.addView(pageRoot)
+            pageHost.addView(page, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+            sectionPages[key] = page
+            sectionContainers[key] = pageRoot
+            val tab = MaterialButton(this).apply {
+                text = title
+                isAllCaps = false
+                setTextSize(10f)
+                minWidth = 0
+                minHeight = dp(44)
+                insetTop = 0
+                insetBottom = 0
+                cornerRadius = dp(10)
+                setPadding(dp(2), 0, dp(2), 0)
+                setOnClickListener { selectSection(key) }
+            }
+            sectionTabs[key] = tab
+            tabRow.addView(tab, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                marginStart = dp(2)
+                marginEnd = dp(2)
+            })
+        }
+        contentShell.addView(header, LinearLayout.LayoutParams(-1, -2))
+        contentShell.addView(tabRow, LinearLayout.LayoutParams(-1, -2))
+        contentShell.addView(pageHost, LinearLayout.LayoutParams(-1, 0, 1f))
+        root = sectionContainers.getValue("overview")
 
         val pm = packageManager
         val manufacturer = Build.MANUFACTURER.ifBlank { "Unknown" }
@@ -106,6 +163,7 @@ class DeviceIntelligenceActivity : FragmentActivity() {
         val capacity = runCatching { batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) }.getOrDefault(-1)
         val power = getSystemService(PowerManager::class.java)
         val thermal = if (Build.VERSION.SDK_INT >= 29) thermalLabel(power.currentThermalStatus) else "Not exposed before API 29"
+        root = sectionContainers.getValue("hardware")
         addCard("PERFORMANCE AND POWER", listOf(
             "RAM: ${formatBytes(memory.totalMem)} total • ${formatBytes(memory.availMem)} available",
             "Low-memory condition: ${if (memory.lowMemory) "Yes" else "No"}",
@@ -131,6 +189,7 @@ class DeviceIntelligenceActivity : FragmentActivity() {
         val standbyState = if (Build.VERSION.SDK_INT >= 28) {
             standbyBucket?.let(::standbyBucketLabel) ?: "Unavailable"
         } else "Not exposed before API 28"
+        root = sectionContainers.getValue("reliability")
         addCard("OEM AND BACKGROUND EXECUTION", listOf(
             "Manufacturer compatibility family: $family",
             "Background execution restriction: $backgroundState",
@@ -144,6 +203,7 @@ class DeviceIntelligenceActivity : FragmentActivity() {
         val display = windowManager.defaultDisplay
         val metrics = resources.displayMetrics
         val mode = runCatching { display.mode }.getOrNull()
+        root = sectionContainers.getValue("hardware")
         addCard("DISPLAY", listOf(
             "Resolution: ${metrics.widthPixels} × ${metrics.heightPixels} pixels",
             "Density: ${String.format(Locale.US, "%.2f", metrics.density)}× • ${metrics.densityDpi} dpi",
@@ -246,6 +306,7 @@ class DeviceIntelligenceActivity : FragmentActivity() {
             "Protection state: $protectionMode",
             "Background guidance family: $family"
         )
+        root = sectionContainers.getValue("overview")
         addCard("THIEFALERTSEQuRE READINESS", appReadiness)
         val readinessSignals = buildList {
             add(ReadinessSignal("Protection monitor enabled and last recorded running", monitorEnabled && monitorRunning, 25))
@@ -338,6 +399,7 @@ class DeviceIntelligenceActivity : FragmentActivity() {
             "Managed hardening → Device Owner enrollment + Lock Task policy: ${if (ManagedProtectionController.isDeviceOwner(this)) "DEVICE OWNER PRESENT" else "OPTIONAL / NOT ENROLLED"}",
             "Front-camera photo evidence → explicit opt-in + CAMERA permission + successful owner authentication + visible Activity + encrypted local vault: $cameraDependency"
         )
+        root = sectionContainers.getValue("reliability")
         addCard("FEATURE DEPENDENCY MAP", dependencyMap)
         val recentOutputEvents = LocalTamperHistory.read(this, 100)
             .filter { line ->
@@ -350,6 +412,7 @@ class DeviceIntelligenceActivity : FragmentActivity() {
             if (recentOutputEvents.isEmpty()) "No recent alarm-output events have been recorded."
             else "Recent output events:\n${recentOutputEvents.joinToString("\n")}"
         ))
+        root = sectionContainers.getValue("diagnostics")
         if (Build.VERSION.SDK_INT >= 36) {
             root.addView(button("Check Android ranging capabilities (optional)") { requestRangingCapabilityCheck() }, matchWrap())
             root.addView(space(6))
@@ -371,12 +434,14 @@ class DeviceIntelligenceActivity : FragmentActivity() {
         root.addView(space(8))
         root.addView(button("Check Root Status (run su -c id)") { confirmRootCheck() }, matchWrap())
         root.addView(space(8))
+        root = sectionContainers.getValue("reliability")
         addCard("MANUFACTURER BACKGROUND GUIDANCE", listOf(
             AndroidDeviceCompatibility.backgroundSettingsGuide(manufacturer, brand),
             "Manufacturer menus and battery policies vary by model and firmware. Guidance does not silently change system settings."
         ))
         rootButtonRow()
 
+        root = sectionContainers.getValue("diagnostics")
         root.addView(button("Open emergency recovery guide") { showEmergencyRecoveryGuide() }, matchWrap())
         root.addView(space(6))
         root.addView(button("Refresh device intelligence") { render() }, matchWrap())
@@ -386,12 +451,33 @@ class DeviceIntelligenceActivity : FragmentActivity() {
         }, matchWrap())
         root.addView(space(12))
         root.addView(label("Privacy boundary: this report reads public local Android APIs and hardware feature flags. It does not read IMEI, serial number, MAC address, Wi-Fi identifiers, contacts, messages, microphone, or precise location. Optional front-camera capture is separate and occurs only after explicit owner opt-in and successful authentication while the app is visible; this diagnostics report never reads or exports photo content. Results stay on this device.", 12f, R.color.tas_muted, false), matchWrap())
-        val navigationShell = DashboardNavigation.wrap(this, scroll, DashboardNavigation.DEVICES)
+        selectSection(selectedSection)
+        val navigationShell = DashboardNavigation.wrap(this, contentShell, DashboardNavigation.DEVICES)
         setContentView(navigationShell)
         AndroidDeviceCompatibility.applySystemBarInsets(navigationShell)
         ThemeRuntime.apply(this, navigationShell)
     }
 
+
+    private fun selectSection(section: String) {
+        if (section !in sectionPages) return
+        selectedSection = section
+        sectionPages.forEach { (key, page) ->
+            page.visibility = if (key == section) View.VISIBLE else View.GONE
+        }
+        sectionTabs.forEach { (key, tab) ->
+            val active = key == section
+            tab.isSelected = active
+            tab.strokeWidth = dp(if (active) 2 else 1)
+            tab.strokeColor = android.content.res.ColorStateList.valueOf(getColor(R.color.tas_primary))
+            tab.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                getColor(if (active) R.color.tas_primary else R.color.tas_surface_variant)
+            )
+            tab.setTextColor(getColor(if (active) R.color.tas_on_primary else R.color.tas_text))
+            tab.contentDescription = tab.text.toString() + if (active) ", selected" else ", not selected"
+        }
+        root = sectionContainers.getValue(section)
+    }
 
     private fun showEmergencyRecoveryGuide() {
         val guidance = listOf(

@@ -13,6 +13,7 @@ import com.google.android.material.card.MaterialCardView
 
 class SetupStatusActivity : FragmentActivity() {
     private var rendered = false
+    private var selectedCategory = "alarm"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,11 +34,6 @@ class SetupStatusActivity : FragmentActivity() {
             setPadding(dp(20), dp(20), dp(20), dp(28))
         }
         scroll.addView(root)
-        root.addView(MaterialButton(this).apply {
-            text = "‹ Back"
-            minHeight = dp(48)
-            setOnClickListener { finish() }
-        })
         root.addView(MaterialButton(this).apply {
             text = "Refresh verified status"
             minHeight = dp(48)
@@ -61,7 +57,47 @@ class SetupStatusActivity : FragmentActivity() {
             setTextColor(palette.muted)
         })
 
-        SetupStatusSnapshot.read(this).items.forEach { item ->
+        val items = SetupStatusSnapshot.read(this).items
+        val categories = listOf(
+            "alarm" to "Alarm",
+            "security" to "Security",
+            "background" to "Background",
+            "bluetooth" to "Bluetooth"
+        )
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(10), 0, dp(12))
+        }
+        categories.forEach { (key, title) ->
+            val tab = MaterialButton(this).apply {
+                text = title
+                isAllCaps = false
+                setTextSize(10f)
+                minWidth = 0
+                minHeight = dp(44)
+                insetTop = 0
+                insetBottom = 0
+                cornerRadius = dp(10)
+                setPadding(dp(2), 0, dp(2), 0)
+                val active = selectedCategory == key
+                strokeWidth = dp(if (active) 2 else 1)
+                strokeColor = android.content.res.ColorStateList.valueOf(palette.primary)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(palette.surface)
+                setTextColor(if (active) palette.primary else palette.muted)
+                isSelected = active
+                setOnClickListener {
+                    if (selectedCategory != key) {
+                        selectedCategory = key
+                        render()
+                    }
+                }
+            }
+            tabs.addView(tab, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                marginEnd = dp(3)
+            })
+        }
+        root.addView(tabs)
+        items.filter { categoryFor(it.id) == selectedCategory }.forEach { item ->
             val stateColor = when (item.state) {
                 SetupState.VERIFIED -> palette.success
                 SetupState.ACTION_REQUIRED -> palette.warning
@@ -125,6 +161,13 @@ class SetupStatusActivity : FragmentActivity() {
         AndroidDeviceCompatibility.applySystemBarInsets(navigationShell)
         ThemeRuntime.apply(this, navigationShell)
         rendered = true
+    }
+
+    private fun categoryFor(id: String): String = when (id) {
+        "exact", "notifications", "alarm_channel", "fullscreen" -> "alarm"
+        "lock" -> "security"
+        "battery", "oem_background", "monitor" -> "background"
+        else -> "bluetooth"
     }
 
     private fun openStatusAction(id: String, intent: Intent) {

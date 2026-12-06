@@ -260,6 +260,28 @@ if "dashboardPageRenderer" not in main_activity or "DashboardNavigation.EXTRA_PA
     errors.append("MainActivity must restore Home/Protect after navigating from another Activity")
 if "DEVICE INTELLIGENCE" in main_activity:
     errors.append("Device Intelligence must remain on its own destination, not lengthen Home")
+for required in (
+    "setOnClickListener { onSelect(key) }",
+    "private fun isRootDestination", "if (key != selectedKey || !isRootDestination(activity, key))"
+):
+    if required not in navigation_helper:
+        errors.append("DashboardNavigation selected-root routing is incomplete: " + required)
+device_source = (APP / "DeviceIntelligenceActivity.kt").read_text(encoding="utf-8")
+for required in (
+    '"overview" to "Overview"', '"hardware" to "Hardware"',
+    '"reliability" to "Reliability"', '"diagnostics" to "Diagnostics"',
+    "private fun selectSection(section: String)", "DashboardNavigation.wrap"
+):
+    if required not in device_source:
+        errors.append("DeviceIntelligenceActivity missing focused category tabs: " + required)
+setup_source = (APP / "SetupStatusActivity.kt").read_text(encoding="utf-8")
+for required in (
+    '"alarm" to "Alarm"', '"security" to "Security"',
+    '"background" to "Background"', '"bluetooth" to "Bluetooth"',
+    "private fun categoryFor(id: String)"
+):
+    if required not in setup_source:
+        errors.append("SetupStatusActivity missing categorized readiness tabs: " + required)
 
 if errors:
     print("\n".join("ERROR: " + item for item in errors))
