@@ -5,42 +5,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AlarmFlashPatternPolicyTest {
-    @Test fun allEightPatternsHavePositiveCadence() {
-        AlarmFlashPattern.entries.forEach { pattern ->
-            assertTrue(AlarmFlashPatternPolicy.delayMs(pattern, 0) > 0L)
-            assertTrue(AlarmFlashPatternPolicy.delayMs(pattern, 1) > 0L)
+    @Test fun speedIsMonotonicAndBoundedBelowThreeFlashesPerSecond() {
+        assertEquals(2_000L, AlarmFlashPatternPolicy.delayMs(1))
+        assertEquals(170L, AlarmFlashPatternPolicy.delayMs(100))
+        (1..100).forEach { p ->
+            val delay = AlarmFlashPatternPolicy.delayMs(p)
+            assertTrue(delay in 170L..2_000L)
+            if (p < 100) assertTrue(delay >= AlarmFlashPatternPolicy.delayMs(p + 1))
         }
+        assertTrue(1_000.0 / (AlarmFlashPatternPolicy.delayMs(100) * 2) < 3.0)
     }
-
-    @Test fun steadyPatternNeverTurnsTorchOff() {
-        assertTrue(AlarmFlashPatternPolicy.nextTorchState(AlarmFlashPattern.STEADY, true))
-        assertTrue(AlarmFlashPatternPolicy.nextTorchState(AlarmFlashPattern.STEADY, false))
+    @Test fun brightnessMapsToRealTorchHardwareRange() {
+        assertEquals(1, AlarmFlashPatternPolicy.torchStrengthLevel(1, 8))
+        assertEquals(8, AlarmFlashPatternPolicy.torchStrengthLevel(100, 8))
+        assertEquals(1, AlarmFlashPatternPolicy.torchStrengthLevel(100, 1))
+        (1..100).forEach { assertTrue(AlarmFlashPatternPolicy.torchStrengthLevel(it, 8) in 1..8) }
     }
-
-    @Test fun pulsingPatternsAlternateTorchState() {
-        AlarmFlashPattern.entries.filter { it != AlarmFlashPattern.STEADY }.forEach { pattern ->
-            assertEquals(false, AlarmFlashPatternPolicy.nextTorchState(pattern, true))
-            assertEquals(true, AlarmFlashPatternPolicy.nextTorchState(pattern, false))
-        }
-    }
-
-    @Test fun customPatternUsesIndependentOnAndOffDurations() {
-        assertEquals(400L, AlarmFlashPatternPolicy.delayMs(AlarmFlashPattern.CUSTOM, 0, 100, 400L, 800L))
-        assertEquals(800L, AlarmFlashPatternPolicy.delayMs(AlarmFlashPattern.CUSTOM, 1, 100, 400L, 800L))
-    }
-
-    @Test fun speedScalesCadenceButSteadyRemainsContinuous() {
-        assertEquals(400L, AlarmFlashPatternPolicy.delayMs(AlarmFlashPattern.CUSTOM, 0, 100, 400L, 800L))
-        assertEquals(200L, AlarmFlashPatternPolicy.delayMs(AlarmFlashPattern.CUSTOM, 0, 200, 400L, 800L))
-        assertEquals(60_000L, AlarmFlashPatternPolicy.delayMs(AlarmFlashPattern.STEADY, 0, 200))
-    }
-
-    @Test fun burstAndSosHaveDistinctCadence() {
-        assertTrue(
-            (0 until 12).any { step ->
-                AlarmFlashPatternPolicy.delayMs(AlarmFlashPattern.BURST, step) !=
-                    AlarmFlashPatternPolicy.delayMs(AlarmFlashPattern.SOS, step)
-            }
-        )
+    @Test fun torchStateAlternates() {
+        assertEquals(false, AlarmFlashPatternPolicy.nextTorchState(true))
+        assertEquals(true, AlarmFlashPatternPolicy.nextTorchState(false))
     }
 }

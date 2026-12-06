@@ -15,6 +15,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.NumberPicker
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
@@ -272,49 +273,64 @@ class SettingsActivity : FragmentActivity() {
             13f, R.color.tas_muted
         ))
         val flashEnabled = AlarmFlashSettings.isEnabled(this)
-        root.addView(action("Camera flash alert: ${if (flashEnabled) "ON" else "OFF"}") {
-            val enabled = !AlarmFlashSettings.isEnabled(this)
-            getSharedPreferences(AlarmFlashSettings.PREFS_NAME, MODE_PRIVATE)
-                .edit().putBoolean(AlarmFlashSettings.KEY_ENABLED, enabled).apply()
-            if (ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED) {
-                runCatching {
-                    ContextCompat.startForegroundService(
-                        this,
-                        Intent(this, AlarmService::class.java).setAction(AlarmService.ACTION_REFRESH_FLASH)
-                    )
+        val flashToggleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            addView(text("Camera Flash Alert", 15f, R.color.tas_text, true),
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(Switch(this@SettingsActivity).apply {
+                isChecked = flashEnabled
+                contentDescription = "Camera Flash Alert master ON/OFF"
+                setOnCheckedChangeListener { _, enabled ->
+                    if (!AlarmFlashSettings.setEnabled(this@SettingsActivity, enabled)) {
+                        setOnCheckedChangeListener(null)
+                        isChecked = !enabled
+                        android.widget.Toast.makeText(this@SettingsActivity, "Could not save CFA state. Previous state was restored.", android.widget.Toast.LENGTH_LONG).show()
+                    } else {
+                        LocalTamperHistory.record(this@SettingsActivity, "alarm_flash_enabled_changed", "CFA master state set to " + if (enabled) "ON" else "OFF")
+                        stopFlashPreview()
+                        refreshAlarmFlashSettings()
+                    }
                 }
-            }
-            render()
-        })
+            })
+        }
+        root.addView(flashToggleRow, matchWrap())
+        root.addView(text("Persistent master ON/OFF. CFA runs only while the theft alarm is latched. Torch mode does not request camera permission and never captures photos or video.", 13f, R.color.tas_muted))
+        root.addView(space(8))
+        addFlashPercentControl("Flash speed", AlarmFlashPatternPolicy.speedPercent(this),
+            "Left: 1% (slowest)    Right: 100% (fastest). Maximum cadence remains below 3 flashes per second.",
+            save = { value ->
+                val saved = AlarmFlashPatternPolicy.saveSpeedPercent(this, value)
+                if (saved) {
+                    LocalTamperHistory.record(this, "alarm_flash_speed_changed", "CFA speed set to " + value + "%")
+                    stopFlashPreview()
+                    refreshAlarmFlashSettings()
+                }
+                saved
+            })
+        root.addView(space(8))
+        val flashHardware = AlarmFlashController.hardwareStatus(this)
+        if (flashHardware.strengthControlSupported) {
+            addFlashPercentControl("Flash brightness", AlarmFlashPatternPolicy.strengthPercent(this),
+                "Left: 1% (lowest hardware level)    Right: 100% (maximum hardware level).",
+                save = { value ->
+                    val saved = AlarmFlashPatternPolicy.saveStrengthPercent(this, value)
+                    if (saved) {
+                        LocalTamperHistory.record(this, "alarm_flash_strength_changed", "CFA hardware torch strength set to " + value + "%")
+                        stopFlashPreview()
+                        refreshAlarmFlashSettings()
+                    }
+                    saved
+                })
+        } else {
+            root.addView(text("Flash brightness: Hardware default (adjustment unsupported)", 14f, R.color.tas_text, true))
+            root.addView(text("This device does not expose Camera2 torch-strength control. CFA uses the actual hardware default; no simulated brightness percentage is shown.", 12f, R.color.tas_muted))
+        }
+        root.addView(space(8))
+        root.addView(action("Preview configured Camera Flash Alert (5 seconds)") { previewFlashPattern() })
         root.addView(space(6))
-        val flashPattern = AlarmFlashPatternPolicy.read(this)
-        root.addView(action("Flash pattern: ${flashPattern.label} (tap to cycle)") {
-            val next = AlarmFlashPatternPolicy.next(this)
-            if (next != flashPattern) {
-                LocalTamperHistory.record(this, "alarm_flash_pattern_changed", "Selected ${next.label}; applies on the next alarm start")
-            }
-            render()
-        })
-        root.addView(space(6))
-        val flashSpeed = AlarmFlashPatternPolicy.speedPercent(this)
-        root.addView(action("Flash speed: $flashSpeed% (tap to cycle)") {
-            val speeds = listOf(50, 75, 100, 125, 150, 200)
-            val current = AlarmFlashPatternPolicy.speedPercent(this)
-            val next = speeds[(speeds.indexOf(current).coerceAtLeast(0) + 1) % speeds.size]
-            if (AlarmFlashPatternPolicy.saveSpeedPercent(this, next)) {
-                LocalTamperHistory.record(this, "alarm_flash_speed_changed", "Flash cadence set to $next percent")
-            }
-            render()
-        })
-        root.addView(space(6))
-        val customTiming = AlarmFlashPatternPolicy.customTimings(this)
-        root.addView(action("Custom flash timing: ON ${customTiming.first} ms / OFF ${customTiming.second} ms") {
-            showCustomFlashTimingDialog()
-        })
-        root.addView(space(6))
-        root.addView(action("Preview selected flash pattern (5 seconds)") { previewFlashPattern() })
-        root.addView(space(6))
-        root.addView(action("Check flashlight hardware availability") { checkFlashHardware() })
+        root.addView(action("Check camera flash hardware availability") { checkFlashHardware() })
         root.addView(space(22))
 
         val moreHeading = text("SYSTEM ACCESS & PERMISSIONS", 11f, R.color.tas_primary, true)
@@ -1457,51 +1473,53 @@ class SettingsActivity : FragmentActivity() {
         }
     }
 
-    private fun showCustomFlashTimingDialog() {
-        val current = AlarmFlashPatternPolicy.customTimings(this)
-        val values = (2..40).map { "${it * 50} ms" }.toTypedArray()
-        val onPicker = NumberPicker(this).apply {
-            minValue = 2
-            maxValue = 40
-            displayedValues = values
-            value = (current.first / 50L).toInt().coerceIn(2, 40)
-            wrapSelectorWheel = false
-            contentDescription = "Custom flash ON duration"
-        }
-        val offPicker = NumberPicker(this).apply {
-            minValue = 2
-            maxValue = 40
-            displayedValues = values
-            value = (current.second / 50L).toInt().coerceIn(2, 40)
-            wrapSelectorWheel = false
-            contentDescription = "Custom flash OFF duration"
-        }
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(20), dp(8), dp(20), dp(8))
-            addView(onPicker, LinearLayout.LayoutParams(0, dp(150), 1f))
-            addView(offPicker, LinearLayout.LayoutParams(0, dp(150), 1f))
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Custom flash cadence")
-            .setMessage("Choose independent ON and OFF durations. Values are stored locally and applied on the next alarm start.")
-            .setView(layout)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save") { _, _ ->
-                val saved = AlarmFlashPatternPolicy.saveCustomTimings(
-                    this, onPicker.value * 50L, offPicker.value * 50L
-                )
-                android.widget.Toast.makeText(
-                    this,
-                    if (saved) "Custom flash timing saved." else "Could not save custom flash timing.",
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
-                if (saved) {
-                    AlarmFlashPatternPolicy.save(this, AlarmFlashPattern.CUSTOM)
-                    render()
+    private fun addFlashPercentControl(
+        title: String,
+        currentValue: Int,
+        rangeDescription: String,
+        save: (Int) -> Boolean
+    ) {
+        val valueLabel = text("$title: $currentValue%", 14f, R.color.tas_text, true)
+        root.addView(valueLabel, matchWrap())
+        val seekBar = SeekBar(this).apply {
+            max = 99
+            progress = currentValue.coerceIn(1, 100) - 1
+            contentDescription = "$title percentage, 1 to 100"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) valueLabel.text = "$title: " + (progress + 1) + "%"
                 }
+                override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar?) {
+                    val value = (bar?.progress ?: 0) + 1
+                    if (!save(value)) {
+                        android.widget.Toast.makeText(this@SettingsActivity, "Could not save " + title + ". Stored value was not changed.", android.widget.Toast.LENGTH_LONG).show()
+                        valueLabel.text = "$title: $currentValue%"
+                    } else valueLabel.text = "$title: $value%"
+                }
+            })
+        }
+        root.addView(seekBar, matchWrap())
+        val range = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(text("1%", 11f, R.color.tas_muted), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(text("100%", 11f, R.color.tas_muted).apply { gravity = android.view.Gravity.END })
+        }
+        root.addView(range, matchWrap())
+        root.addView(text(rangeDescription, 12f, R.color.tas_muted))
+    }
+
+    private fun refreshAlarmFlashSettings() {
+        if (ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED) {
+            runCatching {
+                ContextCompat.startForegroundService(
+                    this, Intent(this, AlarmService::class.java).setAction(AlarmService.ACTION_REFRESH_FLASH)
+                )
+            }.onFailure {
+                LocalTamperHistory.record(this, "alarm_flash_refresh_failed", it.javaClass.simpleName)
+                android.widget.Toast.makeText(this, "Android could not refresh active CFA. Saved settings will apply on the next alarm.", android.widget.Toast.LENGTH_LONG).show()
             }
-            .showThemed(this)
+        }
     }
 
     private fun previewFlashPattern() {
@@ -1526,13 +1544,14 @@ class SettingsActivity : FragmentActivity() {
     }
 
     private fun checkFlashHardware() {
-        val available = AlarmFlashController(this, previewToneHandler) { _, _ -> }.hasFlashHardware()
-        android.widget.Toast.makeText(
-            this,
-            if (available) "A compatible camera LED / torch was detected. Actual access can still be denied while another app or thermal policy owns it."
-            else "No compatible camera LED / torch was detected.",
-            android.widget.Toast.LENGTH_LONG
-        ).show()
+        val status = AlarmFlashController.hardwareStatus(this)
+        val message = if (!status.available) {
+            "Camera flash hardware: NOT DETECTED. CFA is unavailable; alarm audio and haptics remain independent. " + status.detail
+        } else {
+            "Camera flash hardware: DETECTED. " + status.detail + ". Actual access remains subject to Android camera contention and OEM/thermal policy."
+        }
+        MaterialAlertDialogBuilder(this).setTitle("CFA hardware check").setMessage(message)
+            .setPositiveButton("Close", null).showThemed(this)
     }
 
     private fun stopFlashPreview() {
