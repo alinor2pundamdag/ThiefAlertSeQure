@@ -203,7 +203,17 @@ class CameraEvidenceArchiveActivity : FragmentActivity() {
         io.execute {
             val bytes = runCatching { CameraEvidenceVault.read(this, id) }.getOrNull()
             val bitmap = if (bytes == null) null else try {
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null else {
+                    val sample = CameraEvidencePolicy.decodeSampleSize(
+                        bounds.outWidth, bounds.outHeight, 3072, 2304
+                    )
+                    BitmapFactory.decodeByteArray(
+                        bytes, 0, bytes.size,
+                        BitmapFactory.Options().apply { inSampleSize = sample }
+                    )
+                }
             } finally {
                 bytes.fill(0)
             }
