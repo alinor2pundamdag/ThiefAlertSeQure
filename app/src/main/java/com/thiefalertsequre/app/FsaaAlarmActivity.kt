@@ -129,6 +129,13 @@ class FsaaAlarmActivity : Activity() {
             WindowManager.LayoutParams.FLAG_FULLSCREEN or
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         )
+        // Use a window-scoped override only: never change the user's system
+        // brightness preference. The override disappears with this Activity.
+        val brightness = window.attributes
+        if (brightness.screenBrightness != 1.0f) {
+            brightness.screenBrightness = 1.0f
+            window.attributes = brightness
+        }
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = (
             View.SYSTEM_UI_FLAG_FULLSCREEN or
