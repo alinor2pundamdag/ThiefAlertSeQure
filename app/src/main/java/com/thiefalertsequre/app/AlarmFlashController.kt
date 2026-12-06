@@ -92,6 +92,7 @@ internal class AlarmFlashController(
     }
 
     @Suppress("NewApi")
+    @Suppress("NewApi")
     private fun turnTorchOn(id: String) {
         val status = hardwareStatus(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && status.strengthControlSupported) {
@@ -141,6 +142,7 @@ internal class AlarmFlashController(
     private fun report(event: String, detail: String) { runCatching { onEvent(event, detail) } }
 
     companion object {
+        @Suppress("NewApi")
         @Suppress("NewApi")
         fun hardwareStatus(context: Context): FlashHardwareStatus {
             val manager = context.getSystemService(CameraManager::class.java)
