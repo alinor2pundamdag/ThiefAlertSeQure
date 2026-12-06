@@ -65,6 +65,7 @@ class FsaaAlarmActivity : Activity() {
             settings.javaScriptEnabled = false
             settings.domStorageEnabled = false
             settings.databaseEnabled = false
+            settings.blockNetworkLoads = true
             settings.allowFileAccess = true
             settings.allowContentAccess = false
             settings.allowFileAccessFromFileURLs = false
@@ -82,6 +83,8 @@ class FsaaAlarmActivity : Activity() {
             }
         }
         dashboardWebView = webView
+        webView.setBackgroundColor(android.graphics.Color.BLACK)
+        webView.setOnLongClickListener { true }
         setContentView(webView)
         val html = assets.open("fsaa_alarm_dashboard.html").bufferedReader(Charsets.UTF_8).use { it.readText() }
         webView.loadDataWithBaseURL(
