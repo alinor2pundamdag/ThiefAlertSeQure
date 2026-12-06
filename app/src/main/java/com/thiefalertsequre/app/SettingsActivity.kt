@@ -314,21 +314,31 @@ class SettingsActivity : FragmentActivity() {
         root.addView(space(8))
         val flashHardware = AlarmFlashController.hardwareStatus(this)
         val defaultStrengthPercent = AlarmFlashPatternPolicy.percentForTorchStrength(flashHardware.defaultStrength, flashHardware.maximumStrength)
-        if (flashHardware.strengthControlSupported) {
-            addFlashPercentControl("Flash brightness", AlarmFlashPatternPolicy.strengthPercent(this, defaultStrengthPercent),
-                "Left: 1% (lowest hardware level)    Right: 100% (maximum hardware level).",
-                save = { value ->
-                    val saved = AlarmFlashPatternPolicy.saveStrengthPercent(this, value)
-                    if (saved) {
-                        LocalTamperHistory.record(this, "alarm_flash_strength_changed", "CFA hardware torch strength set to " + value + "%")
-                        stopFlashPreview()
-                        refreshAlarmFlashSettings()
-                    }
-                    saved
-                })
-        } else {
-            root.addView(text("Flash brightness: Hardware default (adjustment unsupported)", 14f, R.color.tas_text, true))
-            root.addView(text("This device does not expose Camera2 torch-strength control. CFA uses the actual hardware default; no simulated brightness percentage is shown.", 12f, R.color.tas_muted))
+        val savedStrengthPercent = AlarmFlashPatternPolicy.strengthPercent(this, defaultStrengthPercent)
+        addFlashPercentControl(
+            if (flashHardware.strengthControlSupported) "Flash brightness" else "Flash brightness (not applied)",
+            savedStrengthPercent,
+            if (flashHardware.strengthControlSupported) {
+                "Left: 1% (lowest hardware level)    Right: 100% (maximum hardware level)."
+            } else {
+                "Left: 1%    Right: 100%. Disabled: this device does not expose adjustable torch strength; actual output remains at the hardware default."
+            },
+            enabled = flashHardware.strengthControlSupported,
+            save = { value ->
+                val saved = AlarmFlashPatternPolicy.saveStrengthPercent(this, value)
+                if (saved) {
+                    LocalTamperHistory.record(this, "alarm_flash_strength_changed", "CFA requested hardware torch strength set to " + value + "%")
+                    stopFlashPreview()
+                    refreshAlarmFlashSettings()
+                }
+                saved
+            }
+        )
+        if (!flashHardware.strengthControlSupported) {
+            root.addView(text(
+                "Brightness adjustment is unsupported on this device. The saved percentage is a preference only and is NOT applied; CFA uses the real hardware default. Speed and ON/OFF remain available.",
+                12f, R.color.tas_muted
+            ))
         }
         root.addView(space(8))
         root.addView(action("Preview configured Camera Flash Alert (5 seconds)") { previewFlashPattern() })
@@ -1480,11 +1490,13 @@ class SettingsActivity : FragmentActivity() {
         title: String,
         currentValue: Int,
         rangeDescription: String,
+        enabled: Boolean = true,
         save: (Int) -> Boolean
     ) {
         val valueLabel = text("$title: $currentValue%", 14f, R.color.tas_text, true)
         root.addView(valueLabel, matchWrap())
         val seekBar = SeekBar(this).apply {
+            isEnabled = enabled
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             max = 99
             progress = currentValue.coerceIn(1, 100) - 1
@@ -1537,6 +1549,10 @@ class SettingsActivity : FragmentActivity() {
             android.widget.Toast.makeText(this, "Flash preview is unavailable during an active alarm; the alarm owns the torch.", android.widget.Toast.LENGTH_LONG).show()
             return
         }
+        if (!isCfaPreviewThermallySafe()) {
+            android.widget.Toast.makeText(this, "Flash preview is blocked because Android thermal status is severe, unavailable, or could not be verified.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
         stopFlashPreview()
         val controller = AlarmFlashController(this) { _, _ -> }
         if (!controller.hasFlashHardware()) {
@@ -1551,6 +1567,14 @@ class SettingsActivity : FragmentActivity() {
         val stop = Runnable { stopFlashPreview() }
         flashPreviewStopRunnable = stop
         previewToneHandler.postDelayed(stop, 5_000L)
+    }
+
+    private fun isCfaPreviewThermallySafe(): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return true
+        return runCatching {
+            val power = getSystemService(android.os.PowerManager::class.java) ?: return@runCatching false
+            power.currentThermalStatus < android.os.PowerManager.THERMAL_STATUS_SEVERE
+        }.getOrDefault(false)
     }
 
     private fun checkFlashHardware() {
