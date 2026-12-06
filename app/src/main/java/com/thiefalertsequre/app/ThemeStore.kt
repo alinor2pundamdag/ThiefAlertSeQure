@@ -102,14 +102,22 @@ object ThemeStore {
   hsv[2]=if(night) 0.82f else 0.46f
   var accent=hsvToRgb(hsv)
   if(night) {
-   while(contrastRatio(accent,surface)<4.5 && hsv[2]<1f) {
-    hsv[2]=(hsv[2]+0.02f).coerceAtMost(1f)
+   // Very saturated blue/violet hues can remain too dark even at full value.
+   // Preserve the hue, then progressively reduce saturation until the accent
+   // reaches WCAG AA contrast against the dark surface.
+   while(contrastRatio(accent,surface)<4.5 && hsv[1]>0f) {
+    hsv[1]=(hsv[1]-0.02f).coerceAtLeast(0f)
+    hsv[2]=0.82f
     accent=hsvToRgb(hsv)
+    while(contrastRatio(accent,surface)<4.5 && hsv[2]<1f) {
+     hsv[2]=(hsv[2]+0.01f).coerceAtMost(1f)
+     accent=hsvToRgb(hsv)
+    }
    }
   } else {
    while(contrastRatio(accent,surface)<4.5 && hsv[2]>0.08f) {
-    hsv[2]=(hsv[2]-0.02f).coerceAtLeast(0.08f)
-    accent=Color.HSVToColor(hsv)
+    hsv[2]=(hsv[2]-0.01f).coerceAtLeast(0.08f)
+    accent=hsvToRgb(hsv)
    }
   }
   val white=0xFFFFFFFF.toInt()
