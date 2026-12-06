@@ -92,3 +92,12 @@ Use PASS, FAIL, NOT TESTED, or NOT APPLICABLE. A capability is N/A only when the
 - Physical acceptance: NOT TESTED — owner execution pending
 
 Never mark this record PASS based on GitHub Actions. Physical acceptance is owner-run and separate from software implementation completion.
+
+
+## Additional owner-reported CFA acceptance — 2026-12-06
+
+- **Feature:** adjustable Camera Flash Alert (CFA) settings and runtime integration.
+- **Owner report:** PASS — the owner confirmed “All goods sa CFA” after the CFA acceptance summary.
+- **Accepted scope:** persistent ON/OFF setting; 1%–100% flash-speed control; genuine hardware brightness adjustment where supported; preview using configured settings; truthful hardware-capability handling; coordinated torch ownership/fail-safe shutdown; and authenticated front-camera handoff without torch conflict.
+- **Evidence classification:** owner-reported aggregate acceptance. The device model, Android/MagicOS build, exact per-control measurements, and non-secret logs/screenshots were not supplied in this report; therefore this entry does not certify other devices or Android versions.
+- **Boundary:** this CFA report is additional to, and does not change, the 34-scenario matrix above. DEV-13 remains NOT TESTED because it separately covers alarm-flash unavailability/busy/thermal suppression and audio independence. The other 34 scenario statuses remain unchanged.
