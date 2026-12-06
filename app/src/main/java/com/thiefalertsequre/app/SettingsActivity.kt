@@ -1535,7 +1535,7 @@ class SettingsActivity : FragmentActivity() {
             return
         }
         stopFlashPreview()
-        val controller = AlarmFlashController(this, previewToneHandler) { _, _ -> }
+        val controller = AlarmFlashController(this) { _, _ -> }
         if (!controller.hasFlashHardware()) {
             android.widget.Toast.makeText(this, "No compatible flashlight hardware is available on this device.", android.widget.Toast.LENGTH_LONG).show()
             return

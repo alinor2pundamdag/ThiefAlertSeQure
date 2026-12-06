@@ -133,7 +133,7 @@ class AlarmService : Service() {
      */
     private fun syncAlarmFlash() {
         if (!thermalFlashSuppressed && AlarmFlashSettings.isEnabled(this) && AlarmFlashSettings.shouldRun(ProtectionStore(this).read().mode)) {
-            val controller = flashController ?: AlarmFlashController(this, volumeHandler) { event, detail ->
+            val controller = flashController ?: AlarmFlashController(this) { event, detail ->
                 LocalTamperHistory.record(this, event, detail)
             }.also { flashController = it }
             controller.start()

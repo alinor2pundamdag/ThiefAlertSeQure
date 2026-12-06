@@ -5,6 +5,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 
 internal data class FlashHardwareStatus(
     val available: Boolean,
@@ -17,9 +18,23 @@ internal data class FlashHardwareStatus(
 /** Single torch owner for alarm and bounded settings preview. Never opens the camera. */
 internal class AlarmFlashController(
     private val context: Context,
-    private val handler: Handler,
     private val onEvent: (String, String) -> Unit
 ) {
+    private var pulseThread: HandlerThread? = null
+    private var pulseHandler: Handler? = null
+
+    private fun ensurePulseHandler(): Handler {
+        pulseHandler?.let { return it }
+        val thread = HandlerThread("tas-cfa-torch").apply { start() }
+        pulseThread = thread
+        return Handler(thread.looper).also { pulseHandler = it }
+    }
+
+    private fun stopPulseThread() {
+        pulseHandler = null
+        pulseThread?.quitSafely()
+        pulseThread = null
+    }
     private val cameraManager = context.getSystemService(CameraManager::class.java)
     private var cameraId: String? = null
     private var running = false
@@ -35,10 +50,11 @@ internal class AlarmFlashController(
             if (unavailableCameraId != cameraId || !running) return
             report("alarm_flash_output_unavailable", "Android camera service reports that the torch is unavailable; audio and haptics continue")
             running = false
-            handler.removeCallbacks(pulse)
+            pulseHandler?.removeCallbacks(pulse)
             torchOn = false
             cameraId = null
             unregisterCallback()
+            stopPulseThread()
         }
     }
 
@@ -50,7 +66,7 @@ internal class AlarmFlashController(
             try {
                 if (nextOn) turnTorchOn(id) else cameraManager.setTorchMode(id, false)
                 torchOn = nextOn
-                handler.postDelayed(this, AlarmFlashPatternPolicy.delayMs(speedPercent))
+                pulseHandler?.postDelayed(this, AlarmFlashPatternPolicy.delayMs(speedPercent))
             } catch (error: Exception) {
                 report("alarm_flash_interrupted", error.javaClass.simpleName + ": " + error.message)
                 stop()
@@ -72,12 +88,13 @@ internal class AlarmFlashController(
         maximumTorchStrength = status.maximumStrength
         strengthControlSupported = status.strengthControlSupported
         return try {
+            val callbackHandler = ensurePulseHandler()
             turnTorchOn(selectedCamera)
             torchOn = true
             running = true
-            cameraManager.registerTorchCallback(torchCallback, handler)
+            cameraManager.registerTorchCallback(torchCallback, callbackHandler)
             torchCallbackRegistered = true
-            handler.postDelayed(pulse, AlarmFlashPatternPolicy.delayMs(speedPercent))
+            callbackHandler.postDelayed(pulse, AlarmFlashPatternPolicy.delayMs(speedPercent))
             report("alarm_flash_started", "CFA active; speed=" + speedPercent + "%; brightness=" + strengthPercent + "%; strength-control=" + status.strengthControlSupported)
             true
         } catch (error: Exception) {
@@ -99,7 +116,7 @@ internal class AlarmFlashController(
 
     fun stop() {
         running = false
-        handler.removeCallbacks(pulse)
+        pulseHandler?.removeCallbacks(pulse)
         val id = cameraId
         if (id != null && torchOn) {
             runCatching { cameraManager.setTorchMode(id, false) }
@@ -109,6 +126,7 @@ internal class AlarmFlashController(
         val hadState = cameraId != null || torchOn
         torchOn = false
         cameraId = null
+        stopPulseThread()
         if (hadState) report("alarm_flash_stopped", "CFA torch switched off because its owner stopped")
     }
 
