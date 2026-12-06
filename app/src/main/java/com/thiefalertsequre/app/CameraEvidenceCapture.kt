@@ -54,8 +54,8 @@ internal object CameraEvidenceCapture {
     fun captureAfterSuccessfulAuthentication(activity: Activity) =
         capture(activity, "successful_owner_authentication", authenticationSucceeded = true)
 
-    fun captureAfterFailedAuthentication(activity: Activity, source: String) =
-        capture(activity, "failed_" + source.take(40), authenticationSucceeded = false)
+    fun captureAfterFailedAuthentication(activity: Activity, source: String, onComplete: (() -> Unit)? = null) =
+        capture(activity, "failed_" + source.take(40), authenticationSucceeded = false, onComplete = onComplete)
 
     fun queueFailedDeviceCredentialCapture(context: Context, failedAttempts: Int) {
         if (!isEnabled(context) ||
