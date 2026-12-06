@@ -72,6 +72,9 @@ jobs:
       - name: Verify Android emulator readiness harness
         run: bash scripts/test_adb_readiness_wrapper.sh
 
+      - name: Verify Android instrumentation runner recovery harness
+        run: bash scripts/test_android_instrumentation_runner.sh
+
       - name: Android lint
         run: |
           if ! ./gradlew :app:lintDebug --no-daemon --stacktrace; then
