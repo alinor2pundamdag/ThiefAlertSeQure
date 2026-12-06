@@ -159,7 +159,7 @@ class MainActivity : FragmentActivity() {
         body.addView(label("Acknowledgement", 18f, getColor(R.color.tas_text), true), matchWrap())
         body.addView(space(6))
         body.addView(label(
-            "Review both documents before continuing. Tapping the button below records local acknowledgement of Privacy Notice version 5 and Terms version 1, including local event evidence, optional owner-requested location, optional front-camera photo evidence, password-protected backup, alarm behavior, optional flashlight alert, Android platform limitations, and your responsibility to protect exported files. You can review them again from About and Settings.",
+            "Review both documents before continuing. Tapping the button below records local acknowledgement of Privacy Notice version 6 and Terms version 1, including local event evidence, optional owner-requested location, optional front-camera photo evidence, password-protected backup, alarm behavior, optional flashlight alert, Android platform limitations, and your responsibility to protect exported files. You can review them again from About and Settings.",
             13f, getColor(R.color.tas_muted), false
         ), matchWrap())
         notice.addView(body)
