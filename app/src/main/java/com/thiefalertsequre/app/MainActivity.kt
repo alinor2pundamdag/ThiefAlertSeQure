@@ -428,7 +428,13 @@ class MainActivity : FragmentActivity() {
         if (::setupSummary.isInitialized) setupSummary.text = SetupStatusSnapshot.read(this).dashboardSummary()
         render()
         dashboardBottomNavigation?.let { DashboardNavigation.updateSelection(it, DashboardNavigation.mainPage(this)) }
-        launchAutomaticOwnerAuthenticationIfNeeded()
+        if (CameraEvidenceCapture.hasPendingFailedAuthentication(this)) {
+            CameraEvidenceCapture.capturePendingFailedAuthentication(this) {
+                if (!isFinishing && !isDestroyed) launchAutomaticOwnerAuthenticationIfNeeded()
+            }
+        } else {
+            launchAutomaticOwnerAuthenticationIfNeeded()
+        }
         status.removeCallbacks(ticker)
         status.post(ticker)
     }
@@ -998,15 +1004,24 @@ class MainActivity : FragmentActivity() {
                         "owner_biometric_failed",
                         "failedAttempts=${next.failedAttempts}; cooldownActive=${AuthenticationThrottle.remainingMs(next, failedAt, failedElapsed, failedBoot) > 0L}"
                     )
-                    if (AuthenticationThrottle.remainingMs(next, failedAt, failedElapsed, failedBoot) > 0L) {
+                    val cooldownActive = AuthenticationThrottle.remainingMs(next, failedAt, failedElapsed, failedBoot) > 0L
+                    if (cooldownActive) {
                         biometricPrompt?.cancelAuthentication()
                         biometricPrompt = null
-                        details.text = "Five consecutive biometric failures. Use your device PIN, pattern or password."
-                        if (getSystemService(KeyguardManager::class.java).isDeviceSecure) authenticateDeviceCredential()
+                        details.text = "Five consecutive biometric failures. Saving optional failure evidence before device-credential recovery."
+                        CameraEvidenceCapture.captureAfterFailedAuthentication(this@MainActivity, "biometric") {
+                            if (getSystemService(KeyguardManager::class.java).isDeviceSecure) authenticateDeviceCredential()
+                            else {
+                                autoAuthenticationRequested = false
+                                details.text = "Biometric cooldown active. Set a secure device PIN, pattern or password to recover owner access."
+                                render()
+                            }
+                        }
                     } else {
                         details.text = "Biometric not recognized. Failed attempts: ${next.failedAttempts}/5."
+                        render()
+                        CameraEvidenceCapture.captureAfterFailedAuthentication(this@MainActivity, "biometric")
                     }
-                    render()
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
