@@ -86,6 +86,9 @@ internal class AlarmFlashController(
 
     fun start(allowOutsideAlarm: Boolean = false): Boolean = synchronized(startLock) {
         if (!mayStart(allowOutsideAlarm)) {
+            // Also close an already-running output if its authoritative state
+            // changed before this synchronization request arrived.
+            stop()
             report("alarm_flash_start_blocked", "CFA master switch is OFF or the protection state does not permit this torch operation")
             return@synchronized false
         }
