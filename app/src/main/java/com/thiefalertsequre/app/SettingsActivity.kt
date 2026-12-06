@@ -63,6 +63,10 @@ class SettingsActivity : FragmentActivity() {
     private var flashPreviewStopRunnable: Runnable? = null
     private var pendingUpdateInstall: AppUpdateResult.Ready? = null
     private var pendingCameraEvidenceExportId: String? = null
+    private var cameraEvidenceIntegrityLabel: TextView? = null
+    private var cameraEvidenceIntegrityResult: Boolean? = null
+    private var cameraEvidenceIntegrityCheckedAt = 0L
+    private var cameraEvidenceIntegrityCheckRunning = false
     private var cancelEvidenceLocationRequest: (() -> Unit)? = null
     private var requestedSection: String? = null
     private val sectionAnchors = mutableMapOf<String, View>()
@@ -641,11 +645,33 @@ class SettingsActivity : FragmentActivity() {
         val cameraPermissionGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val frontCameraAvailable = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)
         val cameraEvidenceCount = runCatching { CameraEvidenceVault.entries(this).size }.getOrDefault(0)
-        val cameraEvidenceIntegrity = runCatching { CameraEvidenceVault.verifyIntegrity(this) }.getOrDefault(false)
-        root.addView(text(
-            "Front-camera photo evidence: ${when { !frontCameraAvailable -> "UNSUPPORTED"; cameraEvidenceEnabled && cameraPermissionGranted -> "ON"; cameraEvidenceEnabled -> "NEEDS CAMERA PERMISSION"; else -> "OFF" }} • $cameraEvidenceCount encrypted photos • integrity ${if (cameraEvidenceIntegrity) "VERIFIED" else "FAILED / UNKNOWN"}",
+        val evidenceStatus = text(
+            "Front-camera photo evidence: ${when { !frontCameraAvailable -> "UNSUPPORTED"; cameraEvidenceEnabled && cameraPermissionGranted -> "ON"; cameraEvidenceEnabled -> "NEEDS CAMERA PERMISSION"; else -> "OFF" }} • $cameraEvidenceCount encrypted photos • integrity ${cameraEvidenceIntegrityResult?.let { if (it) "VERIFIED" else "FAILED / UNKNOWN" } ?: "CHECKING"}",
             12f, R.color.tas_muted
-        ))
+        )
+        cameraEvidenceIntegrityLabel = evidenceStatus
+        root.addView(evidenceStatus)
+        if (!cameraEvidenceIntegrityCheckRunning &&
+            (cameraEvidenceIntegrityResult == null || System.currentTimeMillis() - cameraEvidenceIntegrityCheckedAt > 60_000L)
+        ) {
+            cameraEvidenceIntegrityCheckRunning = true
+            runCatching {
+                ioExecutor.execute {
+                    val healthy = runCatching { CameraEvidenceVault.verifyIntegrity(this) }.getOrDefault(false)
+                    runOnUiThread {
+                        cameraEvidenceIntegrityCheckRunning = false
+                        cameraEvidenceIntegrityResult = healthy
+                        cameraEvidenceIntegrityCheckedAt = System.currentTimeMillis()
+                        cameraEvidenceIntegrityLabel?.let { label ->
+                            val current = label.text.toString().substringBefore(" • integrity")
+                            label.text = "$current • integrity ${if (healthy) "VERIFIED" else "FAILED / UNKNOWN"}"
+                        }
+                    }
+                }
+            }.onFailure {
+                cameraEvidenceIntegrityCheckRunning = false
+            }
+        }
         root.addView(action("Front-camera evidence after authentication attempts: ${if (cameraEvidenceEnabled && cameraPermissionGranted) "ON" else "OFF / NEEDS SETUP"}") {
             if (cameraEvidenceEnabled && cameraPermissionGranted) {
                 MaterialAlertDialogBuilder(this)
