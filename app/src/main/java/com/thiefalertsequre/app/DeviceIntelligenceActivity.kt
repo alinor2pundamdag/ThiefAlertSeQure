@@ -277,12 +277,10 @@ class DeviceIntelligenceActivity : FragmentActivity() {
         val protectionMode = protectionStore.read().mode
         val btConnect = Build.VERSION.SDK_INT < 31 || checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
         val a2Enabled = SafePreferences.boolean(monitorPrefs, ProtectionMonitorService.KEY_BT_ALERT_ENABLED, false)
-        val dashboardEnabled = SafePreferences.boolean(getSharedPreferences(MainActivity.ALARM_DISPLAY_PREFS, MODE_PRIVATE), MainActivity.KEY_SHOW_ALARM_SCREEN_OVER_LOCKSCREEN, false)
         val fullScreenSummary = when {
-            !dashboardEnabled -> "Not needed — optional dashboard is OFF"
-            Build.VERSION.SDK_INT < 34 -> "Available — no separate access gate on this Android version"
-            fullScreenIntent -> "Allowed by Android"
-            else -> "Not allowed — normal alarm notification and sound remain available"
+            Build.VERSION.SDK_INT < 34 -> "FSAA is fixed ON — no separate Android access gate on this version"
+            fullScreenIntent -> "FSAA is fixed ON — full-screen presentation allowed by Android"
+            else -> "FSAA is fixed ON — Android access not granted; ongoing alarm notification and outputs remain available"
         }
         val exactAlarmSummary = when {
             !monitorEnabled -> "Not needed while the protection monitor is disabled"
@@ -318,7 +316,7 @@ class DeviceIntelligenceActivity : FragmentActivity() {
             add(ReadinessSignal("Alarm notifications enabled", notifications, 15))
             add(ReadinessSignal("Secure Android screen lock configured", secureLock, 15))
             if (monitorEnabled) add(ReadinessSignal("Exact alarm scheduling available", exactAlarm, 15))
-            if (dashboardEnabled) add(ReadinessSignal("Optional full-screen alarm access available", fullScreenIntent, 10))
+            add(ReadinessSignal("Android full-screen intent access for fixed FSAA", fullScreenIntent, 10))
             if (a2Enabled) add(ReadinessSignal("Optional Bluetooth Connect permission available", btConnect, 10))
             add(ReadinessSignal("Battery optimization exemption", power.isIgnoringBatteryOptimizations(packageName), 10))
         }
