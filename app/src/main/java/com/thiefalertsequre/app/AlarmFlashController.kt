@@ -91,11 +91,11 @@ internal class AlarmFlashController(
         }
     }
 
+    @Suppress("NewApi")
     private fun turnTorchOn(id: String) {
         val status = hardwareStatus(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && status.strengthControlSupported) {
             val level = AlarmFlashPatternPolicy.torchStrengthLevel(strengthPercent, status.maximumStrength)
-            @Suppress("NewApi")
             cameraManager.turnOnTorchWithStrengthLevel(id, level)
         } else {
             cameraManager.setTorchMode(id, true)
@@ -141,6 +141,7 @@ internal class AlarmFlashController(
     private fun report(event: String, detail: String) { runCatching { onEvent(event, detail) } }
 
     companion object {
+        @Suppress("NewApi")
         fun hardwareStatus(context: Context): FlashHardwareStatus {
             val manager = context.getSystemService(CameraManager::class.java)
             return runCatching {
@@ -155,11 +156,9 @@ internal class AlarmFlashController(
                     FlashHardwareStatus(false, false, 1, 1, "No camera LED/torch hardware was detected")
                 } else {
                     val max = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        @Suppress("NewApi")
                         selected.second.get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL) ?: 1
                     } else 1
                     val default = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        @Suppress("NewApi")
                         selected.second.get(CameraCharacteristics.FLASH_INFO_STRENGTH_DEFAULT_LEVEL) ?: 1
                     } else 1
                     val adjustable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && max > 1

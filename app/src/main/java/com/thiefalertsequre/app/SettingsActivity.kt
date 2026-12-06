@@ -13,7 +13,6 @@ import android.provider.Settings
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.NumberPicker
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
@@ -1527,6 +1526,10 @@ class SettingsActivity : FragmentActivity() {
     }
 
     private fun previewFlashPattern() {
+        if (!AlarmFlashSettings.isEnabled(this)) {
+            android.widget.Toast.makeText(this, "Camera Flash Alert is OFF. Turn it ON before previewing the configured alert.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
         if (ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED) {
             android.widget.Toast.makeText(this, "Flash preview is unavailable during an active alarm; the alarm owns the torch.", android.widget.Toast.LENGTH_LONG).show()
             return
