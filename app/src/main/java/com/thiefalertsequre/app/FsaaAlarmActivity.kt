@@ -6,49 +6,26 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.GestureDetector
-import android.os.Handler
-import android.os.Looper
-import android.widget.FrameLayout
-import android.widget.TextView
-import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 
 /**
- * Dedicated, read-only alarm presentation. It never replaces Android Keyguard,
- * collects credentials, wakes the display, or keeps it awake. The display
- * remains off after lock; when the owner wakes it, this Activity is the UI.
+ * Persistent, read-only alarm dashboard shown above Android Keyguard.
+ * It never collects credentials or replaces the system authentication UI.
  */
 class FsaaAlarmActivity : Activity() {
     private var keyguardObserved = false
     private var authHandoffStarted = false
     private var dashboardWebView: WebView? = null
     private var keyguardDismissInFlight = false
-    private var presentationStartedAtEpochMs = 0L
-    private var resumeNeedsFreshPresentation = false
-    private val phaseHandler = Handler(Looper.getMainLooper())
-    private var countdownView: TextView? = null
-    private var blackScreenView: View? = null
-    private val phaseTicker = object : Runnable {
-        override fun run() {
-            renderAlarmPhase()
-            if (isAlarmActive() && blackScreenView?.visibility != View.VISIBLE) {
-                phaseHandler.postDelayed(this, 200L)
-            }
-        }
-    }
 
     private val authGestureDetector by lazy {
         GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDoubleTap(e: MotionEvent): Boolean {
-                requestSystemAuthentication()
-                return true
-            }
-
             override fun onFling(
                 e1: MotionEvent?,
                 e2: MotionEvent,
@@ -64,6 +41,11 @@ class FsaaAlarmActivity : Activity() {
                 }
                 return false
             }
+
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                requestSystemAuthentication()
+                return true
+            }
         })
     }
 
@@ -78,8 +60,7 @@ class FsaaAlarmActivity : Activity() {
             finish()
             return
         }
-        presentationStartedAtEpochMs = System.currentTimeMillis()
-        applyLockScreenPresentation()
+        applyAlarmPresentationWindow()
         val webView = WebView(this).apply {
             settings.javaScriptEnabled = false
             settings.domStorageEnabled = false
@@ -104,51 +85,24 @@ class FsaaAlarmActivity : Activity() {
         dashboardWebView = webView
         webView.setBackgroundColor(android.graphics.Color.BLACK)
         webView.setOnLongClickListener { true }
-        val presentation = FrameLayout(this)
-        presentation.setBackgroundColor(android.graphics.Color.BLACK)
-        presentation.addView(webView, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        val countdown = TextView(this).apply {
-            setTextColor(android.graphics.Color.WHITE)
-            textSize = 88f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            gravity = android.view.Gravity.CENTER
-            setShadowLayer(18f, 0f, 0f, android.graphics.Color.WHITE)
-            isClickable = false
-            isFocusable = false
-        }
-        countdownView = countdown
-        presentation.addView(countdown, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        val blackScreen = View(this).apply {
+        val presentation = FrameLayout(this).apply {
             setBackgroundColor(android.graphics.Color.BLACK)
-            visibility = View.GONE
-            isClickable = false
-            isFocusable = false
+            addView(webView, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            ))
         }
-        blackScreenView = blackScreen
-        presentation.addView(blackScreen, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
         setContentView(presentation)
-        renderAlarmPhase()
-        phaseHandler.removeCallbacks(phaseTicker)
-        phaseHandler.post(phaseTicker)
-        val html = assets.open("fsaa_alarm_dashboard.html").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val html = assets.open("fsaa_alarm_dashboard.html")
+            .bufferedReader(Charsets.UTF_8).use { it.readText() }
         webView.loadDataWithBaseURL(
-            "file:///android_asset/",
-            html,
-            "text/html",
-            "UTF-8",
-            null
+            "file:///android_asset/", html, "text/html", "UTF-8", null
         )
         keyguardObserved = getSystemService(KeyguardManager::class.java).isKeyguardLocked
         LocalTamperHistory.record(
             this,
             "fsaa_presentation_shown",
-            "Dedicated local FSAA alarm presentation opened; JavaScript and external navigation are disabled"
+            "Persistent FSAA dashboard shown immediately for the active alarm; screen is kept on and system authentication remains protected"
         )
     }
 
@@ -158,55 +112,29 @@ class FsaaAlarmActivity : Activity() {
             finish()
             return
         }
-        if (resumeNeedsFreshPresentation) {
-            presentationStartedAtEpochMs = System.currentTimeMillis()
-            resumeNeedsFreshPresentation = false
-        }
-        renderAlarmPhase()
-        phaseHandler.removeCallbacks(phaseTicker)
-        phaseHandler.post(phaseTicker)
-        applyLockScreenPresentation()
+        applyAlarmPresentationWindow()
         if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
             keyguardObserved = true
         }
     }
 
-    override fun onPause() {
-        resumeNeedsFreshPresentation = true
-        phaseHandler.removeCallbacks(phaseTicker)
-        super.onPause()
-    }
-
-    private fun renderAlarmPhase() {
-        if (!isAlarmActive()) {
-            countdownView?.visibility = View.GONE
-            blackScreenView?.visibility = View.VISIBLE
-            return
-        }
-        val remaining = AlarmPresentationPolicy.remainingCountdownMs(presentationStartedAtEpochMs, System.currentTimeMillis())
-        if (remaining <= 0L) {
-            countdownView?.visibility = View.GONE
-            blackScreenView?.visibility = View.VISIBLE
-        } else {
-            blackScreenView?.visibility = View.GONE
-            countdownView?.visibility = View.VISIBLE
-            countdownView?.text = ((remaining + 999L) / 1_000L).toString()
-        }
-    }
-
-    private fun applyLockScreenPresentation() {
+    private fun applyAlarmPresentationWindow() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
-            setTurnScreenOn(false)
+            setTurnScreenOn(true)
         } else {
             @Suppress("DEPRECATION")
             window.addFlags(
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             )
         }
-        // Keep the presentation visible and touch-aware only for explicit
-        // system-auth gestures. No touch can dismiss the alarm or close this Activity.
-        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        // FSAA must remain visible and the display must remain awake for the
+        // entire active alarm. Android Keyguard is still the only credential UI.
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        )
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = (
             View.SYSTEM_UI_FLAG_FULLSCREEN or
@@ -221,15 +149,12 @@ class FsaaAlarmActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus || authHandoffStarted || !isAlarmActive()) return
-        applyLockScreenPresentation()
+        applyAlarmPresentationWindow()
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (keyguard.isKeyguardLocked) {
             keyguardObserved = true
             return
         }
-        // Once Android has successfully unlocked the device, hand control to
-        // the existing MainActivity owner-authentication flow. The dashboard
-        // itself has no dismiss gesture, tap target, or credential input.
         if (keyguardObserved) handoffToOwnerAuthentication()
     }
 
@@ -249,12 +174,18 @@ class FsaaAlarmActivity : Activity() {
 
             override fun onDismissCancelled() {
                 keyguardDismissInFlight = false
-                LocalTamperHistory.record(this@FsaaAlarmActivity, "fsaa_system_auth_cancelled", "Owner cancelled Android Keyguard authentication; alarm presentation remains active")
+                LocalTamperHistory.record(
+                    this@FsaaAlarmActivity, "fsaa_system_auth_cancelled",
+                    "Owner cancelled Android Keyguard authentication; alarm dashboard remains active"
+                )
             }
 
             override fun onDismissError() {
                 keyguardDismissInFlight = false
-                LocalTamperHistory.record(this@FsaaAlarmActivity, "fsaa_system_auth_error", "Android could not present or complete Keyguard authentication; alarm remains active")
+                LocalTamperHistory.record(
+                    this@FsaaAlarmActivity, "fsaa_system_auth_error",
+                    "Android could not present or complete Keyguard authentication; alarm remains active"
+                )
             }
         })
     }
@@ -278,9 +209,6 @@ class FsaaAlarmActivity : Activity() {
     }
 
     override fun onDestroy() {
-        phaseHandler.removeCallbacks(phaseTicker)
-        countdownView = null
-        blackScreenView = null
         dashboardWebView?.apply {
             stopLoading()
             webViewClient = WebViewClient()
