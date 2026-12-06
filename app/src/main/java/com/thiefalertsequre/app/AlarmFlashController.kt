@@ -48,15 +48,17 @@ internal class AlarmFlashController(
 
     private val torchCallback = object : CameraManager.TorchCallback() {
         override fun onTorchModeUnavailable(unavailableCameraId: String) {
-            if (unavailableCameraId != cameraId || !running) return
-            report("alarm_flash_output_unavailable", "Android camera service reports that the torch is unavailable; audio and haptics continue")
-            running = false
-            pulseHandler?.removeCallbacks(pulse)
-            torchOn = false
-            cameraId = null
-            unregisterCallback()
-            stopPulseThread()
-            CameraFlashRuntime.release(this)
+            synchronized(torchLock) {
+                if (unavailableCameraId != cameraId || !running) return
+                report("alarm_flash_output_unavailable", "Android camera service reports that the torch is unavailable; audio and haptics continue")
+                running = false
+                pulseHandler?.removeCallbacks(pulse)
+                torchOn = false
+                cameraId = null
+                unregisterCallback()
+                stopPulseThread()
+                CameraFlashRuntime.release(this@AlarmFlashController)
+            }
         }
     }
 
@@ -78,25 +80,25 @@ internal class AlarmFlashController(
         }
     }
 
-    fun start(): Boolean {
-        if (running) return true
+    fun start(): Boolean = synchronized(torchLock) {
+        if (running) return@synchronized true
         val status = hardwareStatus(context)
         val selectedCamera = findFlashCameraId() ?: run {
             report("alarm_flash_unavailable", status.detail)
-            return false
+            return@synchronized false
         }
         cameraId = selectedCamera
         if (!CameraFlashRuntime.claim(this)) {
             cameraId = null
             report("alarm_flash_owner_busy", "Another in-app CFA/torch operation currently owns the flash unit")
-            return false
+            return@synchronized false
         }
         speedPercent = AlarmFlashPatternPolicy.speedPercent(context)
         val defaultPercent = AlarmFlashPatternPolicy.percentForTorchStrength(status.defaultStrength, status.maximumStrength)
         strengthPercent = AlarmFlashPatternPolicy.strengthPercent(context, defaultPercent)
         maximumTorchStrength = status.maximumStrength
         strengthControlSupported = status.strengthControlSupported
-        return try {
+        try {
             val callbackHandler = ensurePulseHandler()
             turnTorchOn(selectedCamera)
             torchOn = true
@@ -104,7 +106,7 @@ internal class AlarmFlashController(
             cameraManager.registerTorchCallback(torchCallback, callbackHandler)
             torchCallbackRegistered = true
             callbackHandler.postDelayed(pulse, AlarmFlashPatternPolicy.delayMs(speedPercent))
-            report("alarm_flash_started", "CFA active; speed=" + speedPercent + "%; brightness=" + strengthPercent + "%; strength-control=" + status.strengthControlSupported)
+            report("alarm_flash_started", "CFA active; speed=" + speedPercent + "%; requested-brightness=" + strengthPercent + "%; strength-control=" + status.strengthControlSupported)
             true
         } catch (error: Exception) {
             report("alarm_flash_start_failed", error.javaClass.simpleName + ": " + error.message)
@@ -224,7 +226,9 @@ internal object CameraFlashRuntime {
         }
         // Stop outside the runtime monitor to avoid lock inversion with the pulse thread.
         previous?.stop()
-        return true
+        // A concurrent claimant may have superseded this controller while the
+        // previous owner was stopping. Never let a superseded owner turn on torch.
+        return synchronized(this) { activeController === controller }
     }
 
     @Synchronized
