@@ -12,6 +12,8 @@
 
 **Current in-app Privacy Notice version:** 6
 
+**Privacy Notice version 6**
+
 ## 1. Overview
 
 ThiefAlertSeQure is designed as an on-device charging anti-theft alarm. The application does not require an account or cloud backend. Internet access is used only when the owner manually checks for an official GitHub release and downloads its APK.
