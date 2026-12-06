@@ -86,7 +86,7 @@ required = {
         and "OwnerAuthenticationCoordinator.complete(this, proof)" in main
         and main.index("OwnerAuthenticationCoordinator.complete(this, proof)") < main.index("CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this)")
         and "Lifecycle.State.RESUMED" in camera_capture
-        and "authenticationSucceeded && activityVisible" in camera_policy,
+        and "(authenticationSucceeded || authenticationFailed) && activityVisible" in camera_policy,
     "camera photos use Android Keystore AES-GCM and authenticated metadata":
         "AndroidKeyStore" in camera_vault and "AES/GCM/NoPadding" in camera_vault
         and "updateAAD(id.toByteArray" in camera_vault and "sha256" in camera_vault,
