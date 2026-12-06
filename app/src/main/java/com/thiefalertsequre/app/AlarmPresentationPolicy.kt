@@ -14,7 +14,8 @@ object AlarmPresentationPolicy {
 
     fun remainingCountdownMs(alarmStartedAtEpochMs: Long, nowEpochMs: Long): Long {
         if (alarmStartedAtEpochMs <= 0L) return 0L
-        val elapsed = (nowEpochMs - alarmStartedAtEpochMs).coerceAtLeast(0L)
+        if (nowEpochMs < alarmStartedAtEpochMs) return 0L
+        val elapsed = nowEpochMs - alarmStartedAtEpochMs
         return (ALARM_START_COUNTDOWN_MS - elapsed).coerceAtLeast(0L)
     }
 }
