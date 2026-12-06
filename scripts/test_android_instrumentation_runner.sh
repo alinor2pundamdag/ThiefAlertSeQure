@@ -22,7 +22,13 @@ printf '%s\n' "$command" >> "${FAKE_ADB_LOG:?}"
 case "$command" in
   get-state) echo device ;;
   "devices -l") printf 'List of devices attached\nemulator-5554 device\n' ;;
-  "reconnect offline"|reboot|root|wait-for-device) exit 0 ;;
+  "reconnect offline")
+    if [[ "${FAKE_ADB_HANG_COMMAND:-}" == "reconnect" ]]; then
+      command /bin/sleep 30
+    fi
+    exit 0
+    ;;
+  reboot|root|wait-for-device) exit 0 ;;
   "shell getprop sys.boot_completed") echo 1 ;;
   "shell getprop ro.build.version.sdk") echo "${ANDROID_API_LEVEL:-37}" ;;
   "shell service check package") echo 'Service package: found' ;;
@@ -65,6 +71,10 @@ if [[ "$*" == *":app:installRelease"* ]]; then
   printf '%s' "$attempt" > "$FAKE_ADB_STATE_DIR/install-attempts"
   if [[ "${FAKE_GRADLE_FAIL_INSTALL:-0}" == "1" ]]; then
     echo "Kotlin compilation failed"
+    exit 1
+  fi
+  if [[ "${FAKE_GRADLE_TRANSIENT_INSTALL:-0}" == "1" && "$attempt" -eq 1 ]]; then
+    echo "Failure calling service package: Broken pipe (32)"
     exit 1
   fi
   # Simulate a successful Gradle task followed by transient PackageManager
@@ -144,3 +154,28 @@ if grep -Fxq 'reboot' "$compile_state/adb.log"; then
 fi
 
 echo 'Android instrumentation runner verified transient recovery, bounded exhaustion, and non-infrastructure failure handling.'
+
+# A wedged ADB recovery command must be killed by the per-command timeout,
+# after which bounded emulator recovery and instrumentation can still proceed.
+hang_state="$tmp_dir/state-hung-adb"
+mkdir -p "$hang_state"
+(
+  cd "$project"
+  PATH="$bin_dir:$PATH" \
+  ANDROID_API_LEVEL=37 \
+  ADB_COMMAND_TIMEOUT_SECONDS=1 \
+  RUNNER_TEMP="$tmp_dir/runner-hung-adb" \
+  GITHUB_SHA=runner-harness-hung-adb \
+  FAKE_ADB_LOG="$hang_state/adb.log" \
+  FAKE_ADB_STATE_DIR="$hang_state" \
+  FAKE_GRADLE_TRANSIENT_INSTALL=1 \
+  FAKE_ADB_HANG_COMMAND=reconnect \
+    bash .github/scripts/run-android-instrumentation.sh
+)
+[[ "$(cat "$hang_state/install-attempts")" == 2 ]]
+[[ "$(cat "$hang_state/instrumentation-runs")" == 1 ]]
+grep -Fq 'reconnect offline' "$hang_state/adb.log"
+grep -Fxq 'reboot' "$hang_state/adb.log"
+
+echo 'Android instrumentation runner also verified recovery from a hung ADB reconnect command.'
+
