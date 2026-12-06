@@ -83,7 +83,7 @@ checks = {
         "layoutDirection = View.LAYOUT_DIRECTION_LTR" in settings,
     "brightness remains visible but truthfully disabled when hardware cannot adjust it":
         '"Flash brightness (not applied)"' in settings
-        and "enabled = flashHardware.strengthControlSupported" in settings
+        and "enabled = brightnessSupported" in settings
         and "isEnabled = enabled" in settings
         and "saved percentage is a preference only and is NOT applied" in settings
         and "brightnessUnavailable = !flashHardware.available" in settings
