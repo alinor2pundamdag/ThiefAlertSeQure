@@ -676,7 +676,7 @@ class SettingsActivity : FragmentActivity() {
             if (cameraEvidenceEnabled && cameraPermissionGranted) {
                 MaterialAlertDialogBuilder(this)
                     .setTitle("Disable front-camera evidence?")
-                    .setMessage("No new photo will be captured after successful alarm authentication. Existing encrypted photos remain until you delete them.")
+                    .setMessage("No new photos will be captured after failed or successful authentication events. Existing encrypted photos remain until you delete them.")
                     .setNegativeButton("Keep enabled", null)
                     .setPositiveButton("Disable") { _, _ ->
                         if (CameraEvidenceCapture.setEnabled(this, false)) {
