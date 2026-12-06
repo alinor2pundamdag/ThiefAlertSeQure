@@ -30,7 +30,7 @@ expected = {
 assert animation_items == expected, f"Activity transition contract mismatch: {animation_items}"
 
 for name in expected.values():
-    path = ROOT / "app/src/main/res" / ( "anim/" + name.split("/", 1)[1] + ".xml")
+    path = ROOT / "app/src/main/res" / ("anim/" + name.split("/", 1)[1] + ".xml")
     assert path.is_file(), f"Missing animation resource: {path}"
     root = ET.parse(path).getroot()
     assert root.tag == "set"
@@ -45,7 +45,8 @@ assert "activity is ThemeActivity" in app_source, "Theme preview must remain iso
 # Window transitions do not animate page changes implemented by changing child visibility.
 # Require the same short zoom motion to be wired into every in-Activity page selector.
 motion_source = (ROOT / "app/src/main/java/com/thiefalertsequre/app/NavigationMotion.kt").read_text()
-assert "scaleX(0.965f)" in motion_source and "scaleY(0.965f)" in motion_source
+assert "view.scaleX = 0.965f" in motion_source and "view.scaleY = 0.965f" in motion_source
+assert "scaleX(1f)" in motion_source and "scaleY(1f)" in motion_source
 assert "setDuration(90L)" in motion_source
 assert motion_source.index("changePage()") < motion_source.index("setDuration(90L)")
 assert "withEndAction" not in motion_source, "Navigation must never wait for animation completion before changing page content"
