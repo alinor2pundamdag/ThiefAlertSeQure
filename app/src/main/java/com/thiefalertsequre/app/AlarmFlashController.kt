@@ -88,7 +88,6 @@ internal class AlarmFlashController(
     }
 
     @Suppress("NewApi")
-    @Suppress("NewApi")
     private fun turnTorchOn(id: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && strengthControlSupported) {
             val level = AlarmFlashPatternPolicy.torchStrengthLevel(strengthPercent, maximumTorchStrength)
@@ -103,13 +102,12 @@ internal class AlarmFlashController(
         handler.removeCallbacks(pulse)
         val id = cameraId
         if (id != null && torchOn) {
-                runCatching { cameraManager.setTorchMode(id, false) }
+            runCatching { cameraManager.setTorchMode(id, false) }
                 .onFailure { report("alarm_flash_stop_failed", it.javaClass.simpleName + ": " + it.message) }
         }
         unregisterCallback()
         val hadState = cameraId != null || torchOn
         torchOn = false
-        expectedTorchOn = false
         cameraId = null
         if (hadState) report("alarm_flash_stopped", "CFA torch switched off because its owner stopped")
     }
@@ -136,7 +134,6 @@ internal class AlarmFlashController(
     private fun report(event: String, detail: String) { runCatching { onEvent(event, detail) } }
 
     companion object {
-        @Suppress("NewApi")
         @Suppress("NewApi")
         fun hardwareStatus(context: Context): FlashHardwareStatus {
             val manager = context.getSystemService(CameraManager::class.java)
