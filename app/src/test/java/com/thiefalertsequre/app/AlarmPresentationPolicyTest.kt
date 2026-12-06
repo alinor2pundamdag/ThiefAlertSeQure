@@ -18,13 +18,14 @@ class AlarmPresentationPolicyTest {
         assertTrue(AlarmPresentationPolicy.shouldUseFullScreenIntent(37, true))
     }
 
-    @Test fun countdownUsesPersistedAlarmStartAndExpiresAtTenSeconds() {
-        assertEquals(10_000L, AlarmPresentationPolicy.remainingCountdownMs(1_000L, 1_000L))
-        assertEquals(5_000L, AlarmPresentationPolicy.remainingCountdownMs(1_000L, 6_000L))
+    @Test fun fsaaAddsNoCountdownAfterProtectionHasTriggered() {
+        assertEquals(0L, AlarmPresentationPolicy.ALARM_START_COUNTDOWN_MS)
+        assertEquals(0L, AlarmPresentationPolicy.remainingCountdownMs(1_000L, 1_000L))
+        assertEquals(0L, AlarmPresentationPolicy.remainingCountdownMs(1_000L, 6_000L))
         assertEquals(0L, AlarmPresentationPolicy.remainingCountdownMs(1_000L, 11_000L))
     }
 
-    @Test fun invalidOrFutureAlarmTimestampFailsClosedWithoutExtendingTheCountdown() {
+    @Test fun invalidOrFutureAlarmTimestampCannotDelayAlarmOutputs() {
         assertEquals(0L, AlarmPresentationPolicy.remainingCountdownMs(0L, 10_000L))
         assertEquals(0L, AlarmPresentationPolicy.remainingCountdownMs(10_000L, 9_000L))
     }
