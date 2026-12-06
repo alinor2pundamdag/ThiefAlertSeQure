@@ -208,8 +208,9 @@ class ThemeActivity : FragmentActivity() {
             setOnClickListener { finish() }
         }, params(6))
 
-        setContentView(scroll)
-        AndroidDeviceCompatibility.applySystemBarInsets(scroll)
-        ThemeRuntime.apply(this, scroll, previewId)
+        val navigationShell = DashboardNavigation.wrap(this, scroll, DashboardNavigation.SETTINGS)
+        setContentView(navigationShell)
+        AndroidDeviceCompatibility.applySystemBarInsets(navigationShell)
+        ThemeRuntime.apply(this, navigationShell, previewId)
     }
 }

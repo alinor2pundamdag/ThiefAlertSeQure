@@ -83,7 +83,7 @@ class LocalTamperHistoryActivity : FragmentActivity() {
             authenticatedUntilElapsedMs = 0L
             renderLocked("The two-minute history access session expired. Authenticate again to continue.")
         } else if (::root.isInitialized) {
-            ThemeRuntime.apply(this, root)
+            ThemeRuntime.apply(this, window.decorView)
         }
     }
 
@@ -220,9 +220,10 @@ class LocalTamperHistoryActivity : FragmentActivity() {
         }
         root.addView(space(10))
         root.addView(text("No event details, location snapshots or evidence metadata are shown before successful owner verification.", 12f, R.color.tas_muted))
-        setContentView(scroll)
-        AndroidDeviceCompatibility.applySystemBarInsets(scroll)
-        ThemeRuntime.apply(this, root)
+        val navigationShell = DashboardNavigation.wrap(this, scroll, DashboardNavigation.RECORDS)
+        setContentView(navigationShell)
+        AndroidDeviceCompatibility.applySystemBarInsets(navigationShell)
+        ThemeRuntime.apply(this, window.decorView)
     }
 
     private fun renderUnlocked() {
@@ -349,9 +350,10 @@ class LocalTamperHistoryActivity : FragmentActivity() {
                     renderUnlocked()
                 }.showThemed(this)
         })
-        setContentView(scroll)
-        AndroidDeviceCompatibility.applySystemBarInsets(scroll)
-        ThemeRuntime.apply(this, root)
+        val navigationShell = DashboardNavigation.wrap(this, scroll, DashboardNavigation.RECORDS)
+        setContentView(navigationShell)
+        AndroidDeviceCompatibility.applySystemBarInsets(navigationShell)
+        ThemeRuntime.apply(this, window.decorView)
     }
 
     private fun renderRows(history: List<String>, evidence: List<LocalEvidenceVault.Entry>,

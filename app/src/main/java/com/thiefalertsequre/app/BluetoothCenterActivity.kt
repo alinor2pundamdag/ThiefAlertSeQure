@@ -127,9 +127,10 @@ class BluetoothCenterActivity : FragmentActivity() {
         root.addView(button("Verify root and collect read-only Bluetooth diagnostics") { confirmRootDiagnostics() }, matchWrap())
         root.addView(space(18))
         root.addView(label("Capability labels are conservative. SUPPORTED means the local device/controller reported support; it does not mean ThiefAlertSeQure has implemented a complete user workflow. Peer-dependent profiles require compatible accessories. Unsupported hardware cannot be enabled by software or root.", 12f, R.color.tas_muted, false), matchWrap())
-        setContentView(scroll)
-        AndroidDeviceCompatibility.applySystemBarInsets(scroll)
-        ThemeRuntime.apply(this, scroll)
+        val navigationShell = DashboardNavigation.wrap(this, scroll, DashboardNavigation.DEVICES)
+        setContentView(navigationShell)
+        AndroidDeviceCompatibility.applySystemBarInsets(navigationShell)
+        ThemeRuntime.apply(this, navigationShell)
     }
 
     private fun addTrustedDeviceSection() {

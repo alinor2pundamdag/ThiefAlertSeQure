@@ -120,9 +120,10 @@ class SetupStatusActivity : FragmentActivity() {
             })
         }
 
-        setContentView(scroll)
-        AndroidDeviceCompatibility.applySystemBarInsets(scroll)
-        ThemeRuntime.apply(this, scroll)
+        val navigationShell = DashboardNavigation.wrap(this, scroll, DashboardNavigation.DEVICES)
+        setContentView(navigationShell)
+        AndroidDeviceCompatibility.applySystemBarInsets(navigationShell)
+        ThemeRuntime.apply(this, navigationShell)
         rendered = true
     }
 

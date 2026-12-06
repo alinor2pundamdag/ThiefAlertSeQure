@@ -752,9 +752,10 @@ class SettingsActivity : FragmentActivity() {
         })
         root.addView(space(22))
         root.addView(action("Back to protection dashboard") { finish() })
-        setContentView(scroll)
-        AndroidDeviceCompatibility.applySystemBarInsets(scroll)
-        ThemeRuntime.apply(this, scroll)
+        val navigationShell = DashboardNavigation.wrap(this, scroll, DashboardNavigation.SETTINGS)
+        setContentView(navigationShell)
+        AndroidDeviceCompatibility.applySystemBarInsets(navigationShell)
+        ThemeRuntime.apply(this, navigationShell)
         requestedSection?.let { section ->
             val target = sectionAnchors[section]
             if (target != null) {
@@ -1225,7 +1226,7 @@ class SettingsActivity : FragmentActivity() {
                 )
             }
         }
-        if (::root.isInitialized) ThemeRuntime.apply(this, root)
+        if (::root.isInitialized) ThemeRuntime.apply(this, window.decorView)
     }
 
     private fun showCameraEvidenceArchive() {

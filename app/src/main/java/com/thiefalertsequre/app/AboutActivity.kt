@@ -34,7 +34,7 @@ class AboutActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::root.isInitialized) ThemeRuntime.apply(this, root)
+        if (::root.isInitialized) ThemeRuntime.apply(this, window.decorView)
         startSignatureAnimation()
     }
 
@@ -178,9 +178,10 @@ class AboutActivity : FragmentActivity() {
             12f, R.color.tas_muted
         ))
         root.addView(space(14))
-        setContentView(scroll)
-        AndroidDeviceCompatibility.applySystemBarInsets(scroll)
-        ThemeRuntime.apply(this, root)
+        val navigationShell = DashboardNavigation.wrap(this, scroll, DashboardNavigation.SETTINGS)
+        setContentView(navigationShell)
+        AndroidDeviceCompatibility.applySystemBarInsets(navigationShell)
+        ThemeRuntime.apply(this, window.decorView)
     }
 
     private fun addDeveloperSignature() {

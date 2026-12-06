@@ -26,7 +26,7 @@ class AppearanceStudioOptionsActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::root.isInitialized) ThemeRuntime.apply(this, root)
+        if (::root.isInitialized) ThemeRuntime.apply(this, window.decorView)
     }
 
     private fun render() {
@@ -125,9 +125,10 @@ class AppearanceStudioOptionsActivity : FragmentActivity() {
                     .putExtra(SeismicGenesisIntroActivity.EXTRA_REPLAY, true))
             }
         }, params(18))
-        setContentView(scroll)
-        AndroidDeviceCompatibility.applySystemBarInsets(scroll)
-        ThemeRuntime.apply(this, scroll, palette.id)
+        val navigationShell = DashboardNavigation.wrap(this, scroll, DashboardNavigation.SETTINGS)
+        setContentView(navigationShell)
+        AndroidDeviceCompatibility.applySystemBarInsets(navigationShell)
+        ThemeRuntime.apply(this, navigationShell, palette.id)
     }
 
     private fun choiceButton(title: String, choices: List<String>, onChoice: (Int) -> Unit) {

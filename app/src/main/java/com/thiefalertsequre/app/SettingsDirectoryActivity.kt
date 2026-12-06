@@ -113,9 +113,10 @@ class SettingsDirectoryActivity : FragmentActivity() {
         shell.addView(scroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
-        setContentView(shell)
-        AndroidDeviceCompatibility.applySystemBarInsets(shell)
-        ThemeRuntime.apply(this, shell)
+        val navigationShell = DashboardNavigation.wrap(this, shell, DashboardNavigation.SETTINGS)
+        setContentView(navigationShell)
+        AndroidDeviceCompatibility.applySystemBarInsets(navigationShell)
+        ThemeRuntime.apply(this, navigationShell)
 
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
