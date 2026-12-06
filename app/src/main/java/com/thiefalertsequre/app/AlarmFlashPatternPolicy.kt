@@ -17,8 +17,8 @@ object AlarmFlashPatternPolicy {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_SPEED_PERCENT, value).commit()
     }
 
-    fun strengthPercent(context: Context): Int =
-        SafePreferences.int(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE), KEY_STRENGTH_PERCENT, 100).coerceIn(1, 100)
+    fun strengthPercent(context: Context, defaultPercent: Int = 100): Int =
+        SafePreferences.int(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE), KEY_STRENGTH_PERCENT, defaultPercent).coerceIn(1, 100)
 
     fun saveStrengthPercent(context: Context, value: Int): Boolean {
         require(value in 1..100)
@@ -29,6 +29,12 @@ object AlarmFlashPatternPolicy {
     fun delayMs(speedPercent: Int): Long {
         val p = speedPercent.coerceIn(1, 100)
         return (2_000.0 - ((p - 1) * (1_830.0 / 99.0))).roundToInt().toLong().coerceIn(170L, 2_000L)
+    }
+
+    fun percentForTorchStrength(defaultStrength: Int, maximumStrength: Int): Int {
+        val maximum = maximumStrength.coerceAtLeast(1)
+        if (maximum == 1) return 100
+        return (1.0 + ((defaultStrength.coerceIn(1, maximum) - 1) * 99.0 / (maximum - 1))).roundToInt().coerceIn(1, 100)
     }
 
     fun torchStrengthLevel(strengthPercent: Int, maximumStrength: Int): Int {

@@ -113,6 +113,10 @@ class AlarmService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_REFRESH_FLASH) {
+            flashController?.stop()
+            flashController = null
+        }
         if (player == null && toneController == null) startAlarmAudio()
         syncAlarmFlash()
         syncSecondaryAlarm()

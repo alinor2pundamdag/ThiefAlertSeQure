@@ -31,13 +31,8 @@ internal class AlarmFlashController(
 
     private val torchCallback = object : CameraManager.TorchCallback() {
         override fun onTorchModeChanged(changedCameraId: String, enabled: Boolean) {
-            if (changedCameraId != cameraId || !running) return
-            if (enabled == expectedTorchOn) {
-                torchOn = enabled
-            } else if (!enabled && expectedTorchOn) {
-                report("alarm_flash_external_interruption", "Android reported that the torch was switched off outside the CFA engine")
-                stop()
-            }
+            // Torch callbacks are asynchronous and may arrive after a later pulse.
+            // They must never overwrite the engine's command-ordered state.
         }
 
         override fun onTorchModeUnavailable(unavailableCameraId: String) {
@@ -77,7 +72,8 @@ internal class AlarmFlashController(
         }
         cameraId = selectedCamera
         speedPercent = AlarmFlashPatternPolicy.speedPercent(context)
-        strengthPercent = AlarmFlashPatternPolicy.strengthPercent(context)
+        val defaultPercent = AlarmFlashPatternPolicy.percentForTorchStrength(status.defaultStrength, status.maximumStrength)
+        strengthPercent = AlarmFlashPatternPolicy.strengthPercent(context, defaultPercent)
         return try {
             expectedTorchOn = true
             turnTorchOn(selectedCamera)

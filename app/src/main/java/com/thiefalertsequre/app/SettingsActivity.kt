@@ -282,10 +282,13 @@ class SettingsActivity : FragmentActivity() {
             addView(Switch(this@SettingsActivity).apply {
                 isChecked = flashEnabled
                 contentDescription = "Camera Flash Alert master ON/OFF"
+                var restoring = false
                 setOnCheckedChangeListener { _, enabled ->
+                    if (restoring) return@setOnCheckedChangeListener
                     if (!AlarmFlashSettings.setEnabled(this@SettingsActivity, enabled)) {
-                        setOnCheckedChangeListener(null)
+                        restoring = true
                         isChecked = !enabled
+                        restoring = false
                         android.widget.Toast.makeText(this@SettingsActivity, "Could not save CFA state. Previous state was restored.", android.widget.Toast.LENGTH_LONG).show()
                     } else {
                         LocalTamperHistory.record(this@SettingsActivity, "alarm_flash_enabled_changed", "CFA master state set to " + if (enabled) "ON" else "OFF")
@@ -311,8 +314,9 @@ class SettingsActivity : FragmentActivity() {
             })
         root.addView(space(8))
         val flashHardware = AlarmFlashController.hardwareStatus(this)
+        val defaultStrengthPercent = AlarmFlashPatternPolicy.percentForTorchStrength(flashHardware.defaultStrength, flashHardware.maximumStrength)
         if (flashHardware.strengthControlSupported) {
-            addFlashPercentControl("Flash brightness", AlarmFlashPatternPolicy.strengthPercent(this),
+            addFlashPercentControl("Flash brightness", AlarmFlashPatternPolicy.strengthPercent(this, defaultStrengthPercent),
                 "Left: 1% (lowest hardware level)    Right: 100% (maximum hardware level).",
                 save = { value ->
                     val saved = AlarmFlashPatternPolicy.saveStrengthPercent(this, value)
