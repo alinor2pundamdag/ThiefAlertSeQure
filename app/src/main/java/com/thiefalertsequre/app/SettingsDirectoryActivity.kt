@@ -53,6 +53,7 @@ class SettingsDirectoryActivity : FragmentActivity() {
         Destination("Privacy & data", "Local data handling and notice", "Privacy", "settings", SettingsActivity.SECTION_PRIVACY)
     )
 
+    private val palette: ThemePalette get() = ThemeStore.get(this)
     private var selectedGroup = "Protection"
     private lateinit var search: EditText
     private lateinit var tabs: LinearLayout
@@ -72,31 +73,31 @@ class SettingsDirectoryActivity : FragmentActivity() {
         val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(10))
-            setBackgroundColor(getColor(R.color.tas_background))
+            setBackgroundColor(palette.background)
         }
         shell.addView(TextView(this).apply {
             text = "SETTINGS DIRECTORY"
             textSize = 11f
             letterSpacing = 0.12f
-            setTextColor(getColor(R.color.tas_primary))
+            setTextColor(palette.primary)
         })
         shell.addView(TextView(this).apply {
             text = "Find a setting"
             textSize = 28f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(getColor(R.color.tas_text))
+            setTextColor(palette.text)
         }.markAsPageHeading())
         shell.addView(TextView(this).apply {
             text = "Each category opens its own focused screen."
             textSize = 13f
-            setTextColor(getColor(R.color.tas_muted))
+            setTextColor(palette.muted)
         })
         search = EditText(this).apply {
             hint = "Search settings"
             setSingleLine(true)
             textSize = 15f
-            setTextColor(getColor(R.color.tas_text))
-            setHintTextColor(getColor(R.color.tas_muted))
+            setTextColor(palette.text)
+            setHintTextColor(palette.muted)
             setPadding(dp(14), dp(8), dp(14), dp(8))
             contentDescription = "Search settings categories"
         }
@@ -152,9 +153,9 @@ class SettingsDirectoryActivity : FragmentActivity() {
                 setPadding(dp(4), 0, dp(4), 0)
                 val active = selectedGroup == group
                 backgroundTintList = android.content.res.ColorStateList.valueOf(
-                    getColor(if (active) R.color.tas_primary else R.color.tas_surface_variant)
+                    if (active) palette.primary else palette.variant
                 )
-                setTextColor(getColor(if (active) android.R.color.white else R.color.tas_text))
+                setTextColor(if (active) palette.onPrimary else palette.text)
                 setOnClickListener {
                     selectedGroup = group
                     renderTabs()
@@ -181,7 +182,7 @@ class SettingsDirectoryActivity : FragmentActivity() {
             grid.addView(TextView(this).apply {
                 text = "No matching settings. Try another search."
                 textSize = 14f
-                setTextColor(getColor(R.color.tas_muted))
+                setTextColor(palette.muted)
                 setPadding(dp(12), dp(24), dp(12), dp(24))
             }, GridLayout.LayoutParams().apply {
                 width = GridLayout.LayoutParams.MATCH_PARENT
@@ -196,8 +197,8 @@ class SettingsDirectoryActivity : FragmentActivity() {
                 minimumHeight = dp(96)
                 cardElevation = 0f
                 strokeWidth = dp(1)
-                strokeColor = getColor(R.color.tas_surface_variant)
-                setCardBackgroundColor(getColor(R.color.tas_surface))
+                strokeColor = palette.variant
+                setCardBackgroundColor(palette.surface)
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { openDestination(entry) }
@@ -211,12 +212,12 @@ class SettingsDirectoryActivity : FragmentActivity() {
                 text = entry.title
                 textSize = 15f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(getColor(R.color.tas_text))
+                setTextColor(palette.text)
             })
             content.addView(TextView(this).apply {
                 text = entry.detail
                 textSize = 12f
-                setTextColor(getColor(R.color.tas_muted))
+                setTextColor(palette.muted)
                 setPadding(0, dp(5), 0, 0)
             })
             card.addView(content)
