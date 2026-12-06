@@ -55,7 +55,7 @@ required = {
         and "Terms of use and platform limitations" in main and "decision_at" in main
         and ".commit()" in main,
     "policy acknowledgement policy rejects stale or missing versions":
-        "PRIVACY_VERSION = 5" in policy_acknowledgements
+        "PRIVACY_VERSION = 6" in policy_acknowledgements
         and "TERMS_VERSION = 1" in policy_acknowledgements
         and "storedVersion == requiredVersion" in policy_acknowledgements,
     "Terms dialog stores its own versioned acknowledgement durably":
