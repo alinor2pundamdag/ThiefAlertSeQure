@@ -89,7 +89,13 @@ class FsaaAlarmActivity : Activity() {
                     WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             )
         }
-        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        // Pass touch input through to Android Keyguard so its swipe, under-display
+        // fingerprint, and PIN/pattern/password UI remain usable. The FSAA surface
+        // itself has no tap, double-tap, swipe-to-dismiss, or credential handler.
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        )
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = (
             View.SYSTEM_UI_FLAG_FULLSCREEN or
@@ -104,6 +110,7 @@ class FsaaAlarmActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus || authHandoffStarted || !isAlarmActive()) return
+        applyLockScreenPresentation()
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (keyguard.isKeyguardLocked) {
             keyguardObserved = true
