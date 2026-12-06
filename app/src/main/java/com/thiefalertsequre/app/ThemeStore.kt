@@ -257,7 +257,7 @@ object ThemeRuntime {
   val decor=a.window.decorView
   fun walk(v:View){
    val appliedPalette=v.getTag(R.id.theme_palette_applied) as? ThemePalette
-   val source=appliedPalette ?: ThemeStore.get(a,initialSourceId,appearanceMode)
+   val source=appliedPalette ?: ThemeStore.all.firstOrNull{it.id==initialSourceId} ?: ThemeStore.get(a,initialSourceId,appearanceMode)
    if(v is TextView) {
     v.setTextColor(ThemeColorMapping.remapStateList(v.textColors, source, p))
    }
