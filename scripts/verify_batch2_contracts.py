@@ -147,7 +147,7 @@ checks = {
         and "camera failure never reverses alarm disarm" in diagnostics,
     "dashboard keeps the enlarged shield above a fixed shared bottom navigation bar":
         "dp(136), dp(136)" in dashboard and "DashboardNavigation.createBar" in dashboard
-        and dashboard.index("LIVE PROTECTION STATUS") < dashboard.index("val bottomNavigation")
+        and dashboard.index("LIVE PROTECTION STATUS") < dashboard.index("bottomNavigation = DashboardNavigation.createBar")
         and "shell.addView(bottomNavigation" in dashboard and "showDashboardPage" in dashboard
         and "Color.rgb(64, 177, 224)" in (APP / "ProtectionShieldView.kt").read_text(encoding="utf-8"),
     "five primary dashboard destinations are wired through the shared navigation host":

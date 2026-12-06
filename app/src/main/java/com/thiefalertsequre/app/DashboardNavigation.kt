@@ -70,7 +70,7 @@ object DashboardNavigation {
                 cornerRadius = dp(activity, 10)
                 setPadding(dp(activity, 2), 0, dp(activity, 2), 0)
                 setOnClickListener {
-                    if (key != selectedKey) onSelect(key)
+                    if (!isSelected) onSelect(key)
                 }
             }
             bar.addView(button, LinearLayout.LayoutParams(0, dp(activity, 50), 1f).apply {
@@ -94,7 +94,7 @@ object DashboardNavigation {
             button.backgroundTintList = android.content.res.ColorStateList.valueOf(
                 bar.context.getColor(if (active) R.color.tas_primary else R.color.tas_surface_variant)
             )
-            button.setTextColor(bar.context.getColor(if (active) android.R.color.white else R.color.tas_text))
+            button.setTextColor(bar.context.getColor(if (active) R.color.tas_on_primary else R.color.tas_text))
         }
     }
 

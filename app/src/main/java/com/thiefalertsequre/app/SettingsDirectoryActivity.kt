@@ -185,6 +185,7 @@ class SettingsDirectoryActivity : FragmentActivity() {
         entries.forEach { entry ->
             val card = MaterialCardView(this).apply {
                 radius = dp(16).toFloat()
+                minimumHeight = dp(112)
                 cardElevation = 0f
                 strokeWidth = dp(1)
                 strokeColor = getColor(R.color.tas_surface_variant)
@@ -213,7 +214,7 @@ class SettingsDirectoryActivity : FragmentActivity() {
             card.addView(content)
             grid.addView(card, GridLayout.LayoutParams().apply {
                 width = 0
-                height = dp(112)
+                height = GridLayout.LayoutParams.WRAP_CONTENT
                 columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 rowSpec = GridLayout.spec(GridLayout.UNDEFINED)
                 setMargins(dp(4), dp(4), dp(4), dp(4))
