@@ -85,7 +85,9 @@ checks = {
         '"Flash brightness (not applied)"' in settings
         and "enabled = flashHardware.strengthControlSupported" in settings
         and "isEnabled = enabled" in settings
-        and "saved percentage is a preference only and is NOT applied" in settings,
+        and "saved percentage is a preference only and is NOT applied" in settings
+        and "brightnessUnavailable = !flashHardware.available" in settings
+        and "CFA cannot produce a flash alert on this device" in settings,
     "preview checks real Android thermal state before switching the torch":
         "isCfaPreviewThermallySafe()" in settings
         and "currentThermalStatus < android.os.PowerManager.THERMAL_STATUS_SEVERE" in settings,
