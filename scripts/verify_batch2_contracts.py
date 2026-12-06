@@ -74,6 +74,13 @@ checks = {
         and "onTorchModeUnavailable" in flash_controller
         and "alarm_flash_output_unavailable" in flash_controller
         and "stopPulseThread()" in flash_controller,
+    "CFA pulse cadence is isolated from the UI/audio handler and stop is serialized":
+        'HandlerThread("tas-cfa-torch")' in flash_controller
+        and "pulseHandler?.postDelayed" in flash_controller
+        and "synchronized(torchLock)" in flash_controller
+        and "quitSafely()" in flash_controller,
+    "CFA percentage controls are explicitly left-to-right":
+        "layoutDirection = View.LAYOUT_DIRECTION_LTR" in settings,
     "optional flash failure remains independent of audio alarm":
         "Failure to access a flash unit never blocks or stops alarm audio" in alarm,
     "severe thermal status suppresses flash while preserving alarm audio":
