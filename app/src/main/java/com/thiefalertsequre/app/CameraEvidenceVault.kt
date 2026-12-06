@@ -49,14 +49,18 @@ internal object CameraEvidenceVault {
         val file = directory.resolve("$id.aesgcm")
         val temp = directory.resolve("$id.tmp")
         val encrypted = runCatching { encrypt(id, jpeg) }.getOrNull() ?: return null
-        val written = runCatching {
-            FileOutputStream(temp).use { output ->
-                output.write(encrypted)
-                output.fd.sync()
-            }
-            if (!temp.renameTo(file)) throw IllegalStateException("Atomic evidence-file publish failed")
-            true
-        }.getOrDefault(false)
+        val written = try {
+            runCatching {
+                FileOutputStream(temp).use { output ->
+                    output.write(encrypted)
+                    output.fd.sync()
+                }
+                if (!temp.renameTo(file)) throw IllegalStateException("Atomic evidence-file publish failed")
+                true
+            }.getOrDefault(false)
+        } finally {
+            encrypted.fill(0)
+        }
         if (!written) {
             temp.delete()
             file.delete()
@@ -93,10 +97,17 @@ internal object CameraEvidenceVault {
         val encryptedFile = evidenceDirectory(app).resolve("$id.aesgcm")
         if (!encryptedFile.isFile || encryptedFile.length() > CameraEvidencePolicy.MAX_IMAGE_BYTES + 64L) return null
         val encrypted = runCatching { encryptedFile.readBytes() }.getOrNull() ?: return null
-        val plaintext = runCatching { decrypt(id, encrypted) }.getOrNull() ?: return null
+        val plaintext = try {
+            runCatching { decrypt(id, encrypted) }.getOrNull()
+        } finally {
+            encrypted.fill(0)
+        } ?: return null
         if (plaintext.size != entry.sizeBytes || sha256(plaintext) != entry.sha256 ||
             !CameraEvidencePolicy.isValidImageSize(plaintext.size)
-        ) return null
+        ) {
+            plaintext.fill(0)
+            return null
+        }
         return plaintext
     }
 
@@ -155,8 +166,12 @@ internal object CameraEvidenceVault {
             it.length() <= CameraEvidencePolicy.MAX_IMAGE_BYTES +
                 CameraEvidencePolicy.MAX_ENCRYPTED_FILE_OVERHEAD_BYTES
         }
-        return cleanupSucceeded && withinBudget && indexedFiles == actualFiles &&
-            entries.all { read(app, it.id) != null }
+        val plaintextChecksPassed = entries.all { entry ->
+            val plaintext = read(app, entry.id) ?: return@all false
+            plaintext.fill(0)
+            true
+        }
+        return cleanupSucceeded && withinBudget && indexedFiles == actualFiles && plaintextChecksPassed
     }
 
     private fun readIndex(context: Context): List<Entry>? {
@@ -212,10 +227,15 @@ internal object CameraEvidenceVault {
         val ciphertext = cipher.doFinal(plaintext)
         val iv = cipher.iv
         require(iv.size == IV_BYTES)
-        return ByteArray(1 + iv.size + ciphertext.size).apply {
-            this[0] = iv.size.toByte()
-            System.arraycopy(iv, 0, this, 1, iv.size)
-            System.arraycopy(ciphertext, 0, this, 1 + iv.size, ciphertext.size)
+        return try {
+            ByteArray(1 + iv.size + ciphertext.size).apply {
+                this[0] = iv.size.toByte()
+                System.arraycopy(iv, 0, this, 1, iv.size)
+                System.arraycopy(ciphertext, 0, this, 1 + iv.size, ciphertext.size)
+            }
+        } finally {
+            iv.fill(0)
+            ciphertext.fill(0)
         }
     }
 
@@ -226,9 +246,15 @@ internal object CameraEvidenceVault {
         val iv = payload.copyOfRange(1, 1 + ivSize)
         val ciphertext = payload.copyOfRange(1 + ivSize, payload.size)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(TAG_BITS, iv))
-        cipher.updateAAD(id.toByteArray(Charsets.UTF_8))
-        return cipher.doFinal(ciphertext)
+        return try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(TAG_BITS, iv))
+            cipher.updateAAD(id.toByteArray(Charsets.UTF_8))
+            cipher.doFinal(ciphertext)
+        } finally {
+            iv.fill(0)
+            ciphertext.fill(0)
+        }
     }
 
     private fun getOrCreateKey(): SecretKey = synchronized(keyLock) {
