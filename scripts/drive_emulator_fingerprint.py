@@ -37,7 +37,8 @@ def main() -> None:
     wait_for_marker("biometric-prompt-ready", deadline)
     # Finger 2 is deliberately not enrolled; the app must remain locked and
     # surface BiometricPrompt's onAuthenticationFailed callback.
-    adb("emu", "finger", "touch", "2")
+    wrong_scan = adb("emu", "finger", "touch", "2", check=False)
+    print("Unrecognized fingerprint injection:", (wrong_scan.stdout + wrong_scan.stderr).strip())
     adb("emu", "finger", "remove", check=False)
     create_marker("biometric-failed-touch-sent")
 
