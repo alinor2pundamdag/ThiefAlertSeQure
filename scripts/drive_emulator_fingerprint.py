@@ -38,13 +38,13 @@ def main() -> None:
     # Finger 2 is deliberately not enrolled; the app must remain locked and
     # surface BiometricPrompt's onAuthenticationFailed callback.
     adb("emu", "finger", "touch", "2")
-    adb("emu", "finger", "remove", "2", check=False)
+    adb("emu", "finger", "remove", check=False)
     create_marker("biometric-failed-touch-sent")
 
     wait_for_marker("biometric-success-touch-requested", deadline)
     # Finger 1 was enrolled through Android's system enrollment wizard.
     adb("emu", "finger", "touch", "1")
-    adb("emu", "finger", "remove", "1", check=False)
+    adb("emu", "finger", "remove", check=False)
     print("Injected unknown fingerprint 2, then enrolled fingerprint 1.")
 
 
