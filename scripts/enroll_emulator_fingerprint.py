@@ -51,7 +51,11 @@ def main() -> None:
     run("adb", "wait-for-device")
     run("adb", "shell", "input", "keyevent", "KEYCODE_WAKEUP", check=False)
     run("adb", "shell", "locksettings", "set-pin", PIN)
-    run("adb", "shell", "am", "start", "-a", "android.settings.FINGERPRINT_ENROLL", check=False)
+    run(
+        "adb", "shell", "am", "start", "-a", "android.settings.BIOMETRIC_ENROLL",
+        "--ei", "android.provider.extra.BIOMETRIC_AUTHENTICATORS_ALLOWED", "15",
+        check=False
+    )
     time.sleep(2)
 
     # The system wizard varies slightly by Android image. Drive its visible
