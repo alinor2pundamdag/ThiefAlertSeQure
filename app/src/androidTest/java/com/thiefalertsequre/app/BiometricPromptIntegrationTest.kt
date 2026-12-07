@@ -140,6 +140,7 @@ class BiometricPromptIntegrationTest {
             "local_tamper_history_v1",
             "alarm_presentation_settings_v1",
             "alarm_haptics_v1",
+            "alarm_flash_settings_v1",
             "user_alarm_sounds_v1"
         )
         val snapshots = names.map { SharedPreferencesSnapshot(context, it) }
@@ -162,6 +163,7 @@ class BiometricPromptIntegrationTest {
         check(AlarmPresentationSettings.setFsaaEnabled(context, false))
         check(AlarmPresentationSettings.setAutomaticScreenLockEnabled(context, false))
         check(AlarmHapticsPolicy.setEnabled(context, false))
+        check(AlarmFlashSettings.setEnabled(context, false))
         check(AlarmSoundStore.setSecondaryAlarmEnabled(context, false))
 
         val store = ProtectionStore(context)
