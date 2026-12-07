@@ -174,8 +174,13 @@ class FsaaAlarmActivity : Activity() {
 
     private fun startPresentationCountdown() {
         presentationHandler.removeCallbacks(presentationCountdown)
-        presentationDeadlineElapsedMs = SystemClock.elapsedRealtime() +
-            AlarmPresentationPolicy.ALARM_START_COUNTDOWN_MS
+        val alarmStartedAt = ProtectionStore(this).read().changedAtEpochMs
+        val remaining = AlarmPresentationPolicy.remainingCountdownMs(
+            alarmStartedAt, System.currentTimeMillis()
+        )
+        // Recreate the UI deadline from the persisted alarm timestamp; Activity
+        // recreation/resume must never restart the ten-second countdown.
+        presentationDeadlineElapsedMs = SystemClock.elapsedRealtime() + remaining
         blackoutView?.visibility = View.GONE
         countdownLabel?.visibility = View.VISIBLE
         countdownLabel?.text = "ALARM IN 10"
