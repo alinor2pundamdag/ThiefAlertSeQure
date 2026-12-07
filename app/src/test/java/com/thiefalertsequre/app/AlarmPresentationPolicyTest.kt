@@ -18,13 +18,19 @@ class AlarmPresentationPolicyTest {
         assertTrue(AlarmPresentationPolicy.shouldUseFullScreenIntent(37, true))
     }
 
-    @Test fun fsaaCountdownStartsAtTenSecondsAndExpires() {
+    @Test fun fsaaCountdownHasOnePersistedTenSecondDeadline() {
         assertEquals(10_000L, AlarmPresentationPolicy.ALARM_START_COUNTDOWN_MS)
         assertEquals(10_000L, AlarmPresentationPolicy.remainingCountdownMs(1_000L, 1_000L))
         assertEquals(5_000L, AlarmPresentationPolicy.remainingCountdownMs(1_000L, 6_000L))
         assertEquals(1L, AlarmPresentationPolicy.remainingCountdownMs(1_000L, 10_999L))
         assertEquals(0L, AlarmPresentationPolicy.remainingCountdownMs(1_000L, 11_000L))
         assertEquals(0L, AlarmPresentationPolicy.remainingCountdownMs(1_000L, 20_000L))
+    }
+
+    @Test fun activityResumeUsesPersistedAlarmTimestampInsteadOfStartingANewCountdown() {
+        val alarmStartedAt = 5_000L
+        assertEquals(2_000L, AlarmPresentationPolicy.remainingCountdownMs(alarmStartedAt, 13_000L))
+        assertEquals(0L, AlarmPresentationPolicy.remainingCountdownMs(alarmStartedAt, 15_000L))
     }
 
     @Test fun invalidOrFutureAlarmTimestampCannotDelayAlarmOutputs() {
