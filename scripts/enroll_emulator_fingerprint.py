@@ -73,7 +73,7 @@ def main() -> None:
             if time.monotonic() - last_touch >= 0.8:
                 run("adb", "emu", "finger", "touch", "1")
                 time.sleep(0.25)
-                run("adb", "emu", "finger", "remove", "1", check=False)
+                run("adb", "emu", "finger", "remove", check=False)
                 last_touch = time.monotonic()
             time.sleep(0.4)
             continue
