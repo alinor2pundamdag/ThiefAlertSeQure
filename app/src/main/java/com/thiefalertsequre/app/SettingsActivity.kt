@@ -2,6 +2,7 @@ package com.thiefalertsequre.app
 
 import android.Manifest
 import android.app.AlarmManager
+import android.content.ComponentName
 import android.content.Intent
 import android.media.MediaPlayer
 import android.content.pm.PackageManager
@@ -236,17 +237,73 @@ class SettingsActivity : FragmentActivity() {
         root.addView(alarmPresentationHeading)
         root.addView(space(8))
         root.addView(text(
-            "The FSAA lock-screen presentation is fixed ON during an active alarm. It replaces the normal app dashboard only for the alarm display; the main app remains available for owner verification and settings. Android still controls whether a full-screen alarm can appear over the lock screen. A secure device PIN, pattern or password remains enforced by Android; this presentation cannot bypass system authentication.",
+            "Choose independently whether the full-screen alarm presentation and automatic device locking are used. Turning either option OFF does not disable charger monitoring, the ten-second unplug grace period, alarm audio, or owner authentication. Android still controls full-screen notification eligibility and Device Admin consent.",
             13f, R.color.tas_muted
         ))
         val fullScreenAccessGranted = Build.VERSION.SDK_INT < 34 ||
             getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()
-        val fsaaStateLabel = if (fullScreenAccessGranted) {
-            "FSAA PRESENTATION: FIXED ON • ANDROID ACCESS AVAILABLE"
-        } else {
-            "FSAA PRESENTATION: FIXED ON • ANDROID FULL-SCREEN ACCESS REQUIRED"
+        val fsaaSwitch = Switch(this).apply {
+            text = "FSAA lock-screen presentation"
+            isChecked = AlarmPresentationSettings.isFsaaEnabled(this@SettingsActivity)
+            contentDescription = "FSAA lock-screen presentation ON/OFF"
+            var restoring = false
+            setOnCheckedChangeListener { _, enabled ->
+                if (restoring) return@setOnCheckedChangeListener
+                if (!AlarmPresentationSettings.setFsaaEnabled(this@SettingsActivity, enabled)) {
+                    restoring = true
+                    isChecked = !enabled
+                    restoring = false
+                    android.widget.Toast.makeText(this@SettingsActivity, "Could not save FSAA presentation setting.", android.widget.Toast.LENGTH_LONG).show()
+                } else {
+                    if (ProtectionStore(this@SettingsActivity).read().mode == ProtectionMode.ALARM_TRIGGERED) {
+                        runCatching {
+                            ContextCompat.startForegroundService(
+                                this@SettingsActivity,
+                                Intent(this@SettingsActivity, AlarmService::class.java).setAction(AlarmService.ACTION_REFRESH_OUTPUTS)
+                            )
+                        }
+                    }
+                    render()
+                }
+            }
+        }
+        root.addView(fsaaSwitch, matchWrap())
+        root.addView(space(6))
+        val autoLockSwitch = Switch(this).apply {
+            text = "Automatic screen lock (Device Admin required)"
+            isChecked = AlarmPresentationSettings.isAutomaticScreenLockEnabled(this@SettingsActivity)
+            contentDescription = "Automatic screen lock ON/OFF"
+            var restoring = false
+            setOnCheckedChangeListener { _, enabled ->
+                if (restoring) return@setOnCheckedChangeListener
+                if (!AlarmPresentationSettings.setAutomaticScreenLockEnabled(this@SettingsActivity, enabled)) {
+                    restoring = true
+                    isChecked = !enabled
+                    restoring = false
+                    android.widget.Toast.makeText(this@SettingsActivity, "Could not save automatic screen-lock setting.", android.widget.Toast.LENGTH_LONG).show()
+                } else {
+                    render()
+                }
+            }
+        }
+        root.addView(autoLockSwitch, matchWrap())
+        root.addView(space(6))
+        val fsaaEnabled = AlarmPresentationSettings.isFsaaEnabled(this)
+        val fsaaStateLabel = when {
+            !fsaaEnabled -> "FSAA PRESENTATION: OFF • alarm notification remains available"
+            fullScreenAccessGranted -> "FSAA PRESENTATION: ON • Android access available"
+            else -> "FSAA PRESENTATION: ON • Android full-screen access required"
         }
         root.addView(text(fsaaStateLabel, 13f, R.color.tas_primary, true))
+        val autoLockEnabled = AlarmPresentationSettings.isAutomaticScreenLockEnabled(this)
+        val deviceAdminActive = getSystemService(android.app.admin.DevicePolicyManager::class.java)
+            .isAdminActive(ComponentName(this, ThiefAlertAdminReceiver::class.java))
+        val autoLockStateLabel = when {
+            !autoLockEnabled -> "AUTOMATIC SCREEN LOCK: OFF"
+            deviceAdminActive -> "AUTOMATIC SCREEN LOCK: ON"
+            else -> "AUTOMATIC SCREEN LOCK: ON • Device Admin activation required"
+        }
+        root.addView(text(autoLockStateLabel, 13f, R.color.tas_primary, true))
         root.addView(space(10))
         val soundsFlashHeading = text("ALARM FLASH ALERT", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_SOUNDS_FLASH] = soundsFlashHeading

@@ -65,7 +65,7 @@ internal object CameraEvidenceCapture {
         ) return
         val prefs = context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
         val nextCount = maxOf(
-            prefs.getInt(KEY_PENDING_FAILURE_COUNT, 0) + 1,
+            SafePreferences.int(prefs, KEY_PENDING_FAILURE_COUNT, 0) + 1,
             failedAttempts.coerceAtLeast(1)
         )
         prefs.edit()
@@ -75,15 +75,16 @@ internal object CameraEvidenceCapture {
             .commit()
     }
 
-    fun hasPendingFailedAuthentication(context: Context): Boolean =
-        context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_PENDING_FAILURE_SOURCE, null) != null
+    fun hasPendingFailedAuthentication(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
+        return SafePreferences.string(prefs, KEY_PENDING_FAILURE_SOURCE, null) != null
+    }
 
     fun capturePendingFailedAuthentication(activity: Activity, onComplete: () -> Unit) {
         val prefs = activity.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
-        val source = prefs.getString(KEY_PENDING_FAILURE_SOURCE, null)
+        val source = SafePreferences.string(prefs, KEY_PENDING_FAILURE_SOURCE, null)
         if (source == null) { onComplete(); return }
-        val pendingAt = prefs.getLong(KEY_PENDING_FAILURE_AT, 0L)
+        val pendingAt = SafePreferences.long(prefs, KEY_PENDING_FAILURE_AT, 0L)
         val now = System.currentTimeMillis()
         if (pendingAt <= 0L || now < pendingAt || now - pendingAt > 10L * 60L * 1000L) {
             prefs.edit().remove(KEY_PENDING_FAILURE_SOURCE).remove(KEY_PENDING_FAILURE_AT)
@@ -92,7 +93,7 @@ internal object CameraEvidenceCapture {
             onComplete()
             return
         }
-        val failureCount = prefs.getInt(KEY_PENDING_FAILURE_COUNT, 1).coerceAtLeast(1)
+        val failureCount = SafePreferences.int(prefs, KEY_PENDING_FAILURE_COUNT, 1).coerceAtLeast(1)
         if (!prefs.edit().remove(KEY_PENDING_FAILURE_SOURCE).remove(KEY_PENDING_FAILURE_AT)
                 .remove(KEY_PENDING_FAILURE_COUNT).commit()) {
             recordFailure(activity.applicationContext, "camera_evidence_pending_failure_consume_failed", "Could not safely consume a queued device-credential failure capture")

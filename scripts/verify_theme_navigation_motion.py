@@ -79,5 +79,12 @@ assert "fun selected(c:Context)" in theme_store
 assert "APPEARANCE_FIXED" in theme_store and "APPEARANCE_SYSTEM" in theme_store
 assert "KEY_APPEARANCE_MODE" in theme_store and "Configuration.UI_MODE_NIGHT_MASK" in theme_store
 assert "System Auto" in theme_activity and "ThemeStore.save(this@ThemeActivity, previewId, appearanceMode)" in theme_activity
+assert 'if((appearanceModeOverride?:appearanceMode(c))!=APPEARANCE_SYSTEM) return base' in theme_store, (
+    "A manually selected theme must remain unchanged when Android dark/light mode changes"
+)
+assert 'putString(KEY,id).putString(KEY_APPEARANCE_MODE,appearanceMode)' in theme_store, (
+    "Theme identity and appearance mode must be persisted together"
+)
+assert "System Auto" in theme_activity and "APPEARANCE_SYSTEM" in theme_activity
 assert "val appliedPalette=v.getTag(R.id.theme_palette_applied) as? ThemePalette" in theme_store
 print("Verified app-wide theme lifecycle, isolated theme preview, and zoom-in/zoom-out Activity animation contracts.")

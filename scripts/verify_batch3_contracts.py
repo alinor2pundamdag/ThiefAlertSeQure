@@ -11,6 +11,11 @@ tile = (APP / "ProtectionQuickSettingsTile.kt").read_text(encoding="utf-8")
 widgets = (APP / "BatchThreeWidgets.kt").read_text(encoding="utf-8")
 theme = (APP / "ThemeStore.kt").read_text(encoding="utf-8")
 appearance = (APP / "AppearanceStudioStore.kt").read_text(encoding="utf-8")
+presentation = (APP / "AlarmPresentationSettings.kt").read_text(encoding="utf-8")
+presentation_policy = (APP / "AlarmPresentationPolicy.kt").read_text(encoding="utf-8")
+settings = (APP / "SettingsActivity.kt").read_text(encoding="utf-8")
+fsaa = (APP / "FsaaAlarmActivity.kt").read_text(encoding="utf-8")
+owner_auth = (APP / "OwnerAuthenticationCoordinator.kt").read_text(encoding="utf-8")
 
 checks = {
     "monitor notification derives its state from the authoritative persisted store":
@@ -58,6 +63,27 @@ checks = {
     "theme catalog contains curated and generated palettes":
         "val all = base + generatedPalettes()" in theme
         and "(0 until 104)" in theme,
+    "FSAA presentation and automatic screen lock remain independently owner-toggleable":
+        "setFsaaEnabled" in presentation and "setAutomaticScreenLockEnabled" in presentation
+        and "FSAA lock-screen presentation" in settings
+        and "Automatic screen lock (Device Admin required)" in settings,
+    "FSAA presentation is suppressed when the owner disables it":
+        "AlarmPresentationSettings.isFsaaEnabled(this)" in alarm
+        and "AlarmPresentationSettings.isFsaaEnabled(this)" in fsaa,
+    "FSAA countdown is ten seconds and alarm outputs share its persisted deadline":
+        "ALARM_START_COUNTDOWN_MS = 10_000L" in presentation_policy
+        and "remainingOutputDelayMs(state)" in alarm
+        and "presentationCountdown" in fsaa
+        and "blackoutView?.visibility = View.VISIBLE" in fsaa,
+    "successful owner authentication dispatches an explicit authenticated alarm-stop command":
+        "AlarmService.stopAfterAuthenticatedDisarm(appContext)" in owner_auth
+        and "ACTION_STOP_IF_AUTHENTICATED" in alarm
+        and "alarm_authenticated_stop_command_accepted" in alarm,
+    "alarm shutdown releases every independent output controller":
+        "private fun stopAlarm()" in alarm
+        and "toneController?.stop()" in alarm.split("private fun stopAlarm()", 1)[1].split("override fun onDestroy", 1)[0]
+        and "vibrator?.cancel()" in alarm.split("private fun stopAlarm()", 1)[1].split("override fun onDestroy", 1)[0]
+        and "flashController?.stop()" in alarm.split("private fun stopAlarm()", 1)[1].split("override fun onDestroy", 1)[0],
 }
 failed = [name for name, passed in checks.items() if not passed]
 for name, passed in checks.items():

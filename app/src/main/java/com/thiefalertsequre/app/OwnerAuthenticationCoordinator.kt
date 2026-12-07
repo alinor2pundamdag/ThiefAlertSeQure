@@ -26,7 +26,7 @@ internal object OwnerAuthenticationCoordinator {
 
         AlarmRecoveryCoordinator.onAlarmDisarmed(appContext)
         store.resetAuthenticationFailures()
-        appContext.stopService(Intent(appContext, AlarmService::class.java))
+        AlarmService.stopAfterAuthenticatedDisarm(appContext)
         val volumeRestored = runCatching {
             AlarmVolumeController.restore(
                 appContext,
