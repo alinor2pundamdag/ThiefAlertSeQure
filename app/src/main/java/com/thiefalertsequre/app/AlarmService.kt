@@ -85,7 +85,26 @@ class AlarmService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (ProtectionStore(this).read().mode != ProtectionMode.ALARM_TRIGGERED) {
+        val currentMode = ProtectionStore(this).read().mode
+        if (intent?.action == ACTION_STOP_IF_AUTHENTICATED &&
+            currentMode != ProtectionMode.ALARM_TRIGGERED
+        ) {
+            LocalTamperHistory.record(this, "alarm_authenticated_stop_command_accepted", "Persisted protection state is no longer ALARM_TRIGGERED; cancelling all alarm outputs")
+            stopAlarm()
+            if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
+            else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_STOP_IF_AUTHENTICATED &&
+            currentMode == ProtectionMode.ALARM_TRIGGERED
+        ) {
+            LocalTamperHistory.record(this, "alarm_authenticated_stop_command_rejected", "Alarm remains latched; no alarm output was stopped")
+        }
+        if (currentMode != ProtectionMode.ALARM_TRIGGERED) {
             LocalTamperHistory.record(this, "alarm_service_rejected", "Protection state was not ALARM_TRIGGERED")
             stopAlarm()
             if (Build.VERSION.SDK_INT >= 24) {
@@ -139,14 +158,12 @@ class AlarmService : Service() {
     private fun startAlarmOutputsWhenDue() {
         val state = ProtectionStore(this).read()
         if (state.mode != ProtectionMode.ALARM_TRIGGERED) return
-        val remaining = AlarmPresentationPolicy.remainingCountdownMs(
-            state.changedAtEpochMs, System.currentTimeMillis()
-        )
+        val remaining = remainingOutputDelayMs(state)
         if (remaining > 0L) {
             volumeHandler.postDelayed(alarmOutputsRunnable, remaining)
             LocalTamperHistory.record(
                 this, "fsaa_alarm_countdown_active",
-                "Alarm outputs are due immediately; no secondary FSAA countdown is applied"
+                "The ten-second FSAA countdown is active; alarm outputs are waiting for its persisted deadline"
             )
             return
         }
@@ -158,9 +175,16 @@ class AlarmService : Service() {
         volumeHandler.post(volumeEnforcement)
         LocalTamperHistory.record(
             this, "fsaa_alarm_outputs_started",
-            "Alarm audio, CFA flash, and enabled haptics started immediately on ALARM_TRIGGERED"
+            "Alarm audio, CFA flash, and enabled haptics started after the configured FSAA countdown"
         )
     }
+
+    private fun remainingOutputDelayMs(state: ProtectionState): Long =
+        if (AlarmPresentationSettings.isFsaaEnabled(this)) {
+            AlarmPresentationPolicy.remainingCountdownMs(state.changedAtEpochMs, System.currentTimeMillis())
+        } else {
+            0L
+        }
 
     /**
      * The torch is an independent visual alarm output. It starts only after the
@@ -170,7 +194,7 @@ class AlarmService : Service() {
     private fun syncAlarmFlash() {
         val state = ProtectionStore(this).read()
         val outputsDue = state.mode == ProtectionMode.ALARM_TRIGGERED &&
-            AlarmPresentationPolicy.remainingCountdownMs(state.changedAtEpochMs, System.currentTimeMillis()) == 0L
+            remainingOutputDelayMs(state) == 0L
         if (outputsDue && !thermalFlashSuppressed && AlarmFlashSettings.isEnabled(this) && AlarmFlashSettings.shouldRun(state.mode)) {
             val controller = flashController ?: AlarmFlashController(this) { event, detail ->
                 LocalTamperHistory.record(this, event, detail)
@@ -186,7 +210,7 @@ class AlarmService : Service() {
     private fun syncSecondaryAlarm() {
         val state = ProtectionStore(this).read()
         val shouldRun = state.mode == ProtectionMode.ALARM_TRIGGERED &&
-            AlarmPresentationPolicy.remainingCountdownMs(state.changedAtEpochMs, System.currentTimeMillis()) == 0L &&
+            remainingOutputDelayMs(state) == 0L &&
             AlarmSoundStore.isSecondaryAlarmEnabled(this)
         if (!shouldRun) {
             stopSecondaryAlarm()
@@ -389,7 +413,7 @@ class AlarmService : Service() {
     private fun syncAlarmHaptics() {
         val state = ProtectionStore(this).read()
         val shouldRun = state.mode == ProtectionMode.ALARM_TRIGGERED &&
-            AlarmPresentationPolicy.remainingCountdownMs(state.changedAtEpochMs, System.currentTimeMillis()) == 0L &&
+            remainingOutputDelayMs(state) == 0L &&
             AlarmHapticsPolicy.isEnabled(this)
         if (!shouldRun) {
             runCatching { vibrator?.cancel() }
@@ -467,7 +491,9 @@ class AlarmService : Service() {
             .setOngoing(true)
             .setAutoCancel(false)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        if (AlarmPresentationPolicy.shouldUseFullScreenIntent(Build.VERSION.SDK_INT, fullScreenAccessGranted)) {
+        if (AlarmPresentationSettings.isFsaaEnabled(this) &&
+            AlarmPresentationPolicy.shouldUseFullScreenIntent(Build.VERSION.SDK_INT, fullScreenAccessGranted)
+        ) {
             // The fixed FSAA presentation is separate from the app dashboard and owner-auth flow.
             // Android 14+ may deny full-screen access; the ongoing alarm notification remains fallback.
             builder.setFullScreenIntent(fsaaPendingIntent, true)
@@ -477,6 +503,10 @@ class AlarmService : Service() {
 
     /** Force the keyguard before presenting the full-screen owner-authentication activity. */
     private fun lockDeviceIfAdminEnabled(alarmStartedAtEpochMs: Long) {
+        if (!AlarmPresentationSettings.isAutomaticScreenLockEnabled(this)) {
+            LocalTamperHistory.record(this, "automatic_screen_lock_disabled", "Owner disabled automatic screen locking in app settings")
+            return
+        }
         // Device locking is an optional secondary response. Corrupt preferences,
         // missing admin access, or OEM policy must never stop the audible alarm.
         try {
@@ -567,6 +597,20 @@ class AlarmService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        /** Deliver an authenticated stop to the service-owned output cleanup path. */
+        fun stopAfterAuthenticatedDisarm(context: android.content.Context) {
+            val stopIntent = Intent(context, AlarmService::class.java)
+                .setAction(ACTION_STOP_IF_AUTHENTICATED)
+            runCatching { context.startService(stopIntent) }
+                .onFailure {
+                    LocalTamperHistory.record(
+                        context, "alarm_authenticated_stop_dispatch_failed",
+                        it.javaClass.simpleName + ": " + it.message
+                    )
+                    context.stopService(stopIntent)
+                }
+        }
+
         private const val NOTIFICATION_ID = 42
         const val CHANNEL_ID = "anti_theft_alarm"
         const val ACTION_START = "com.thiefalertsequre.START"
