@@ -5,11 +5,16 @@ import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.GestureDetector
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.TextView
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -23,6 +28,31 @@ class FsaaAlarmActivity : Activity() {
     private var authHandoffStarted = false
     private var dashboardWebView: WebView? = null
     private var keyguardDismissInFlight = false
+    private val presentationHandler = Handler(Looper.getMainLooper())
+    private var countdownLabel: TextView? = null
+    private var blackoutView: View? = null
+    private var presentationDeadlineElapsedMs = 0L
+    private val presentationCountdown = object : Runnable {
+        override fun run() {
+            if (!isAlarmActive() || !AlarmPresentationSettings.isFsaaEnabled(this@FsaaAlarmActivity)) {
+                finish()
+                return
+            }
+            val remaining = (presentationDeadlineElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            if (remaining == 0L) {
+                countdownLabel?.visibility = View.GONE
+                blackoutView?.visibility = View.VISIBLE
+                LocalTamperHistory.record(
+                    this@FsaaAlarmActivity, "fsaa_presentation_blackout",
+                    "Visible ten-second FSAA presentation interval elapsed; black screen is now shown"
+                )
+                return
+            }
+            val seconds = (remaining + 999L) / 1_000L
+            countdownLabel?.text = "ALARM IN $seconds"
+            presentationHandler.postDelayed(this, 100L)
+        }
+    }
 
     private val authGestureDetector by lazy {
         GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
@@ -50,7 +80,7 @@ class FsaaAlarmActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!isAlarmActive()) {
+        if (!isAlarmActive() || !AlarmPresentationSettings.isFsaaEnabled(this)) {
             finish()
             return
         }
@@ -86,6 +116,35 @@ class FsaaAlarmActivity : Activity() {
                 FrameLayout.LayoutParams.MATCH_PARENT
             ))
         }
+        countdownLabel = TextView(this).apply {
+            setTextColor(android.graphics.Color.WHITE)
+            textSize = 22f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            text = "ALARM IN 10"
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            setBackgroundColor(android.graphics.Color.argb(190, 0, 0, 0))
+            contentDescription = "Ten-second alarm presentation countdown"
+        }
+        presentation.addView(
+            countdownLabel,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            ).apply { topMargin = dp(28) }
+        )
+        blackoutView = View(this).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            visibility = View.GONE
+        }
+        presentation.addView(
+            blackoutView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
         setContentView(presentation)
         val html = assets.open("fsaa_alarm_dashboard.html")
             .bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -102,15 +161,29 @@ class FsaaAlarmActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (!isAlarmActive()) {
+        if (!isAlarmActive() || !AlarmPresentationSettings.isFsaaEnabled(this)) {
             finish()
             return
         }
         applyAlarmPresentationWindow()
+        startPresentationCountdown()
         if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
             keyguardObserved = true
         }
     }
+
+    private fun startPresentationCountdown() {
+        presentationHandler.removeCallbacks(presentationCountdown)
+        presentationDeadlineElapsedMs = SystemClock.elapsedRealtime() +
+            AlarmPresentationPolicy.ALARM_START_COUNTDOWN_MS
+        blackoutView?.visibility = View.GONE
+        countdownLabel?.visibility = View.VISIBLE
+        countdownLabel?.text = "ALARM IN 10"
+        presentationCountdown.run()
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     private fun applyAlarmPresentationWindow() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -209,7 +282,13 @@ class FsaaAlarmActivity : Activity() {
         if (!isAlarmActive()) super.onBackPressed()
     }
 
+    override fun onPause() {
+        presentationHandler.removeCallbacks(presentationCountdown)
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        presentationHandler.removeCallbacks(presentationCountdown)
         dashboardWebView?.apply {
             stopLoading()
             webViewClient = WebViewClient()
