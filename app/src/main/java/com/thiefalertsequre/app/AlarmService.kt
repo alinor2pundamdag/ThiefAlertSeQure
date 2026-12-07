@@ -122,14 +122,9 @@ class AlarmService : Service() {
             startForeground(NOTIFICATION_ID, notification())
             BatchThreeUiBridge.refresh(this)
             AlarmRecoveryCoordinator.onServiceStarted(this)
-            val alarmStartedAt = ProtectionStore(this).read().changedAtEpochMs
-            lockDeviceIfAdminEnabled(alarmStartedAt)
-            // Re-publish after lockNow(): if the display was on when the FGS
-            // first posted, Android may have shown a heads-up notification.
-            // The second post lets Android evaluate the full-screen alarm intent
-            // against the now-locked/off display state.
-            startForeground(NOTIFICATION_ID, notification())
-            LocalTamperHistory.record(this, "alarm_service_started", "Foreground notification active; device-lock request issued and FSAA notification refreshed")
+            // Keep the foreground service alive throughout the countdown.
+            // Device lock is coordinated with audio/flash at the shared deadline.
+            LocalTamperHistory.record(this, "alarm_service_started", "Foreground notification active; alarm outputs and optional device lock are scheduled for the shared countdown deadline")
         } catch (error: Exception) {
             LocalTamperHistory.record(this, "alarm_service_start_failed", error.javaClass.simpleName + ": " + error.message)
             AlarmRecoveryCoordinator.onStartFailure(
@@ -171,6 +166,9 @@ class AlarmService : Service() {
         syncAlarmFlash()
         syncSecondaryAlarm()
         syncAlarmHaptics()
+        // Lock only when the same countdown deadline releases every alarm output.
+        // A screen-off during the countdown cannot cancel this service-owned task.
+        lockDeviceIfAdminEnabled(state.changedAtEpochMs)
         volumeHandler.removeCallbacks(volumeEnforcement)
         volumeHandler.post(volumeEnforcement)
         LocalTamperHistory.record(
