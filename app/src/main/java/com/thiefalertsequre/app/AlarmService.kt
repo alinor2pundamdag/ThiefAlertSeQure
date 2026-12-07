@@ -147,8 +147,8 @@ class AlarmService : Service() {
     }
 
     /**
-     * Start all alarm outputs immediately when the persisted protection state
-     * is ALARM_TRIGGERED. The protection countdown has already elapsed.
+     * Start alarm outputs when the optional FSAA ten-second presentation window
+     * expires. With FSAA disabled, outputs start immediately after ALARM_TRIGGERED.
      */
     private fun scheduleAlarmOutputs() {
         volumeHandler.removeCallbacks(alarmOutputsRunnable)
