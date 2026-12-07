@@ -123,9 +123,14 @@ class AlarmService : Service() {
             startForeground(NOTIFICATION_ID, notification())
             BatchThreeUiBridge.refresh(this)
             AlarmRecoveryCoordinator.onServiceStarted(this)
-            // Keep the foreground service alive throughout the countdown.
-            // Device lock is coordinated with audio/flash at the shared deadline.
-            LocalTamperHistory.record(this, "alarm_service_started", "Foreground notification active; alarm outputs and optional device lock are scheduled for the shared countdown deadline")
+            // Lock first (when independently enabled), then re-publish the alarm
+            // notification so Android evaluates its full-screen intent while
+            // Keyguard is active. Android 13+ intentionally shows a heads-up
+            // notification instead of launching an FSI over an unlocked app.
+            val alarmStartedAt = ProtectionStore(this).read().changedAtEpochMs
+            lockDeviceIfAdminEnabled(alarmStartedAt)
+            startForeground(NOTIFICATION_ID, notification())
+            LocalTamperHistory.record(this, "alarm_service_started", "Foreground alarm notification active; optional device lock requested before the FSAA notification refresh")
         } catch (error: Exception) {
             LocalTamperHistory.record(this, "alarm_service_start_failed", error.javaClass.simpleName + ": " + error.message)
             AlarmRecoveryCoordinator.onStartFailure(
