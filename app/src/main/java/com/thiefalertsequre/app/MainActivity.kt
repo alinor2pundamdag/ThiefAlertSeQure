@@ -490,7 +490,11 @@ class MainActivity : FragmentActivity() {
         val manager = getSystemService(DevicePolicyManager::class.java)
         val component = ComponentName(this, ThiefAlertAdminReceiver::class.java)
         if (manager.isAdminActive(component)) {
-            details.text = "Automatic screen locking is enabled. The device will lock when the alarm starts."
+            details.text = if (AlarmPresentationSettings.isAutomaticScreenLockEnabled(this)) {
+                "Device Admin is active and automatic screen locking is ON."
+            } else {
+                "Device Admin is active, but automatic screen locking is OFF in app settings."
+            }
             render()
             return
         }
@@ -858,12 +862,18 @@ class MainActivity : FragmentActivity() {
         }
         val adminComponent = ComponentName(this, ThiefAlertAdminReceiver::class.java)
         val adminActive = getSystemService(DevicePolicyManager::class.java).isAdminActive(adminComponent)
-        val screenLockMessage = if (adminActive) "Automatic screen locking: ENABLED." else "Automatic screen locking: OFF; enable the device administrator in Device Hardening."
+        val autoLockEnabled = AlarmPresentationSettings.isAutomaticScreenLockEnabled(this)
+        val screenLockMessage = when {
+            !autoLockEnabled -> "Automatic screen locking: OFF in app settings."
+            adminActive -> "Automatic screen locking: ON."
+            else -> "Automatic screen locking: ON in app settings, but Device Admin activation is still required."
+        }
         val fullScreenAccessGranted = Build.VERSION.SDK_INT < 34 || notificationManager.canUseFullScreenIntent()
-        val fullScreenMessage = if (fullScreenAccessGranted) {
-            "FSAA lock-screen presentation: FIXED ON. Android full-screen notification access is available."
-        } else {
-            "FSAA lock-screen presentation: FIXED ON, but Android has not granted full-screen notification access. The ongoing alarm notification remains the fallback."
+        val fsaaEnabled = AlarmPresentationSettings.isFsaaEnabled(this)
+        val fullScreenMessage = when {
+            !fsaaEnabled -> "FSAA lock-screen presentation: OFF by owner choice. The normal alarm notification remains available."
+            fullScreenAccessGranted -> "FSAA lock-screen presentation: ON. Android full-screen notification access is available."
+            else -> "FSAA lock-screen presentation: ON, but Android has not granted full-screen notification access. The ongoing alarm notification remains the fallback."
         }
         val alarmChannelReady = isAlarmChannelReady(notificationManager)
         val alarmChannelMessage = if (!alarmChannelReady) {
@@ -871,7 +881,11 @@ class MainActivity : FragmentActivity() {
         } else {
             "Alarm notification channel is set to High importance or higher."
         }
-        screenLockButton.text = if (adminActive) "Automatic screen lock: ENABLED" else "Enable automatic screen lock"
+        screenLockButton.text = when {
+            !autoLockEnabled -> "Automatic screen lock: OFF • Settings"
+            adminActive -> "Automatic screen lock: ON"
+            else -> "Enable Device Admin for automatic screen lock"
+        }
         if (Build.VERSION.SDK_INT >= 34) fullScreenAccessButton?.text = if (getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) "Full-screen alarm access: ENABLED" else "Allow full-screen alarm and authentication"
         val ownerMessage = if (ManagedProtectionController.isDeviceOwner(this)) {
             if (ManagedProtectionController.isPolicyConfigured(this)) "Managed Device Owner lockdown is configured." else "Device Owner is enrolled; managed lockdown is not enabled."
@@ -906,7 +920,7 @@ class MainActivity : FragmentActivity() {
         val readinessIssues = mutableListOf<String>()
         if (!bootIdentityReady) readinessIssues.add("Wait for Android boot identity before relying on automatic countdown expiry")
         if (!secureCredentialReady) readinessIssues.add("Set a device PIN, pattern or password")
-        if (!adminActive) readinessIssues.add("Activate device administrator for automatic screen locking")
+        if (autoLockEnabled && !adminActive) readinessIssues.add("Activate device administrator for automatic screen locking")
         if (!notificationsAllowed) readinessIssues.add("Allow notifications")
         if (!exactAlarmReady) readinessIssues.add("Allow Alarms & reminders for exact deadline recovery")
         if (!alarmChannelReady) readinessIssues.add("Set Anti-theft alarm notification importance to High")
@@ -1129,12 +1143,11 @@ class MainActivity : FragmentActivity() {
 
     private fun completeOwnerAuthentication(proof: OwnerAuthenticationProof) {
         val next = OwnerAuthenticationCoordinator.complete(this, proof)
+        var completionMessage: String? = null
         if (next != null) {
             autoAuthenticationRequested = false
-            // Successful owner verification ends the temporary max-brightness
-            // override and restores Android's normal per-device brightness.
             applyAlarmWindowPolicy()
-            details.text = if (next.mode == ProtectionMode.ARMED) {
+            completionMessage = if (next.mode == ProtectionMode.ARMED) {
                 "Owner authenticated. Alarm stopped. Protection re-armed because the charger is connected."
             } else {
                 "Owner authenticated. Alarm stopped. Protection remains disarmed until the charger is reconnected."
@@ -1142,11 +1155,8 @@ class MainActivity : FragmentActivity() {
             if (CameraEvidenceCapture.isEnabled(this) &&
                 checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
             ) {
-                details.append(" Front-camera evidence capture is starting.")
+                completionMessage += " Front-camera evidence capture is starting."
             }
-            // Preserve the owner-authentication flow. A queued failed device
-            // credential photo is attempted after the Activity is visible and
-            // owner authentication has completed; it never delays or bypasses proof.
             val captureSuccessfulEvidence: () -> Unit = {
                 runCatching { CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this@MainActivity) }
                     .onFailure {
@@ -1161,9 +1171,21 @@ class MainActivity : FragmentActivity() {
                 captureSuccessfulEvidence()
             }
         } else {
-            syncProtectionMonitor(ProtectionStore(this).read())
+            val current = ProtectionStore(this).read()
+            if (current.mode == ProtectionMode.ALARM_TRIGGERED) {
+                LocalTamperHistory.record(
+                    this, "owner_auth_disarm_not_completed",
+                    "Android authentication callback completed, but the persisted alarm latch remains active; alarm outputs were deliberately not stopped"
+                )
+                completionMessage = "Android authentication returned, but ThiefAlertSeQure could not safely save the alarm disarm. The alarm remains active. Check Local Tamper History for the exact storage or proof error, then retry owner authentication."
+            } else {
+                AlarmService.stopAfterAuthenticatedDisarm(this)
+                completionMessage = "The alarm was already cleared. Alarm outputs are being stopped."
+            }
+            syncProtectionMonitor(current)
         }
         render()
+        completionMessage?.let { details.text = it }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
