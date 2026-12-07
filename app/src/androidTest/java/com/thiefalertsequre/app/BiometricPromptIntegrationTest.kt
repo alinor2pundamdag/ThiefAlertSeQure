@@ -137,7 +137,10 @@ class BiometricPromptIntegrationTest {
             "alarm_volume_restore_v1",
             "alarm_scheduler_v1",
             "charger_transition_v2",
-            "local_tamper_history_v1"
+            "local_tamper_history_v1",
+            "alarm_presentation_settings_v1",
+            "alarm_haptics_v1",
+            "user_alarm_sounds_v1"
         )
         val snapshots = names.map { SharedPreferencesSnapshot(context, it) }
         val monitorPrefs = context.getSharedPreferences(ProtectionMonitorService.PREFS, Context.MODE_PRIVATE)
@@ -156,6 +159,10 @@ class BiometricPromptIntegrationTest {
         check(context.getSharedPreferences("batch_three_intro_v1", Context.MODE_PRIVATE)
             .edit().putBoolean("completed", true).commit())
         check(CameraEvidenceCapture.setEnabled(context, false))
+        check(AlarmPresentationSettings.setFsaaEnabled(context, false))
+        check(AlarmPresentationSettings.setAutomaticScreenLockEnabled(context, false))
+        check(AlarmHapticsPolicy.setEnabled(context, false))
+        check(AlarmSoundStore.setSecondaryAlarmEnabled(context, false))
 
         val store = ProtectionStore(context)
         check(store.write(ProtectionState(
@@ -167,6 +174,9 @@ class BiometricPromptIntegrationTest {
     }
 
     private fun restoreOwnerAuthenticationState(context: Context, state: TestState) {
+        // The app legitimately restores the alarm service when MainActivity sees a latched alarm.
+        // Stop that disposable test service before restoring the pre-test state and preferences.
+        context.stopService(Intent(context, AlarmService::class.java))
         state.snapshots.asReversed().forEach { it.restore() }
         val monitorPrefs = context.getSharedPreferences(ProtectionMonitorService.PREFS, Context.MODE_PRIVATE)
         if (state.monitorWasRunning && state.monitorWasEnabled && !ProtectionMonitorService.isRunning) {
