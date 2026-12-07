@@ -34,6 +34,7 @@ class AlarmService : Service() {
     private var flashController: AlarmFlashController? = null
     private var thermalFlashSuppressed = false
     private var thermalFlashController: ThermalFlashController? = null
+    private var countdownWakeLock: android.os.PowerManager.WakeLock? = null
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
         val label = when (change) {
             AudioManager.AUDIOFOCUS_GAIN -> "GAIN"
@@ -150,11 +151,43 @@ class AlarmService : Service() {
         startAlarmOutputsWhenDue()
     }
 
+    /**
+     * Keep the CPU awake only for the short service-owned countdown. A Handler
+     * deadline alone is not reliable after lockNow()/screen-off because the CPU
+     * may suspend before the callback executes.
+     */
+    private fun acquireCountdownWakeLock() {
+        runCatching {
+            val power = getSystemService(android.os.PowerManager::class.java)
+            val lock = countdownWakeLock ?: power.newWakeLock(
+                android.os.PowerManager.PARTIAL_WAKE_LOCK,
+                "$packageName:alarm-countdown"
+            ).apply {
+                setReferenceCounted(false)
+            }.also { countdownWakeLock = it }
+            if (!lock.isHeld) lock.acquire(COUNTDOWN_WAKE_LOCK_TIMEOUT_MS)
+        }.onFailure {
+            LocalTamperHistory.record(
+                this, "alarm_countdown_wakelock_failed",
+                it.javaClass.simpleName + ": " + it.message
+            )
+        }
+    }
+
+    private fun releaseCountdownWakeLock() {
+        val lock = countdownWakeLock
+        countdownWakeLock = null
+        runCatching {
+            if (lock?.isHeld == true) lock.release()
+        }
+    }
+
     private fun startAlarmOutputsWhenDue() {
         val state = ProtectionStore(this).read()
         if (state.mode != ProtectionMode.ALARM_TRIGGERED) return
         val remaining = remainingOutputDelayMs(state)
         if (remaining > 0L) {
+            acquireCountdownWakeLock()
             volumeHandler.postDelayed(alarmOutputsRunnable, remaining)
             LocalTamperHistory.record(
                 this, "fsaa_alarm_countdown_active",
@@ -162,6 +195,7 @@ class AlarmService : Service() {
             )
             return
         }
+        releaseCountdownWakeLock()
         if (player == null && toneController == null) startAlarmAudio()
         syncAlarmFlash()
         syncSecondaryAlarm()
@@ -545,6 +579,7 @@ class AlarmService : Service() {
 
     private fun stopAlarm() {
         volumeHandler.removeCallbacks(alarmOutputsRunnable)
+        releaseCountdownWakeLock()
         stopSecondaryAlarm()
         flashController?.stop()
         flashController = null
@@ -620,6 +655,7 @@ class AlarmService : Service() {
         const val ACTION_REFRESH_FLASH = "com.thiefalertsequre.REFRESH_ALARM_FLASH"
         const val ACTION_REFRESH_OUTPUTS = "com.thiefalertsequre.REFRESH_ALARM_OUTPUTS"
         private const val VOLUME_ENFORCEMENT_INTERVAL_MS = 500L
+        private const val COUNTDOWN_WAKE_LOCK_TIMEOUT_MS = 30_000L
         private const val KEY_LOCK_REQUESTED_FOR_ALARM_AT = "lock_requested_for_alarm_started_at"
     }
 }
