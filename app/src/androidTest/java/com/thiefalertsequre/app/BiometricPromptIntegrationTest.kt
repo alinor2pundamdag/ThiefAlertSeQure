@@ -43,7 +43,7 @@ class BiometricPromptIntegrationTest {
         val ready = marker(context.filesDir, "biometric-prompt-ready")
         val failedTouchSent = marker(context.filesDir, "biometric-failed-touch-sent")
         val successRequested = marker(context.filesDir, "biometric-success-touch-requested")
-        listOf(ready, failedTouchSent, successRequested).forEach(File::delete)
+        listOf(ready, failedTouchSent, successRequested).forEach { it.delete() }
 
         val device = UiDevice.getInstance(instrumentation)
         ActivityScenario.launch(LocalTamperHistoryActivity::class.java).use { scenario ->
@@ -76,7 +76,7 @@ class BiometricPromptIntegrationTest {
             assertFalse("The biometric prompt should close after successful authentication", device.hasObject(By.text("Unlock local protection history")))
             assertTrue("The authenticated history screen must be visible", activityContains(scenario, "PROTECTION EVENT TIMELINE"))
         }
-        listOf(ready, failedTouchSent, successRequested).forEach(File::delete)
+        listOf(ready, failedTouchSent, successRequested).forEach { it.delete() }
     }
 
     @Test
