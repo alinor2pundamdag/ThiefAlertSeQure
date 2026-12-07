@@ -79,6 +79,11 @@ checks = {
         "AlarmService.stopAfterAuthenticatedDisarm(appContext)" in owner_auth
         and "ACTION_STOP_IF_AUTHENTICATED" in alarm
         and "alarm_authenticated_stop_command_accepted" in alarm,
+    "alarm shutdown releases every independent output controller":
+        "private fun stopAlarm()" in alarm
+        and "toneController?.stop()" in alarm.split("private fun stopAlarm()", 1)[1].split("override fun onDestroy", 1)[0]
+        and "vibrator?.cancel()" in alarm.split("private fun stopAlarm()", 1)[1].split("override fun onDestroy", 1)[0]
+        and "flashController?.stop()" in alarm.split("private fun stopAlarm()", 1)[1].split("override fun onDestroy", 1)[0],
 }
 failed = [name for name, passed in checks.items() if not passed]
 for name, passed in checks.items():
