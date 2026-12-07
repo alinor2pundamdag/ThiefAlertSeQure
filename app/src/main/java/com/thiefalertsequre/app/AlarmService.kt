@@ -550,6 +550,10 @@ class AlarmService : Service() {
         stopSecondaryAlarm()
         flashController?.stop()
         flashController = null
+        // ToneGenerator is independent of MediaPlayer. It must be stopped and
+        // released explicitly or a selected built-in tone can outlive the FGS.
+        runCatching { toneController?.stop() }
+        toneController = null
         runCatching { player?.stop() }
         runCatching { player?.release() }
         player = null
