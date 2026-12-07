@@ -150,7 +150,7 @@ install_instrumentation_target() {
 
   # A real Gradle/configuration/ABI failure is never retried as an emulator issue.
   if grep -Eq \
-      'ShellCommandUnresponsiveException|Unknown API Level|device offline|Can.t find service: package|Failed to install on any devices|Skipping device .*Could not find build of variant which supports density' \
+      'ShellCommandUnresponsiveException|Unknown API Level|device offline|Can.t find service: package|Failure calling service package|Broken pipe|Failed to install on any devices|Skipping device .*Could not find build of variant which supports density' \
       "$log_file"; then
     echo "::warning::Emulator/PackageManager infrastructure failed during target installation."
     return 2
