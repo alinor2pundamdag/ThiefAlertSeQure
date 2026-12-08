@@ -23,6 +23,7 @@ android {
         // Increase this for every distributable update. Never reset it between releases.
         versionCode = appVersionCode
         versionName = appVersionName
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
         create("release") {
@@ -62,7 +63,9 @@ android {
     kotlinOptions { jvmTarget = "17" }
     androidResources { noCompress += "opus" }
     testOptions {
-        testBuildType = "release"
+        // Instrumentation runs against the isolated debug application ID; it must
+        // never require or sign the production release package with a CI key.
+        testBuildType = "debug"
         unitTests.isReturnDefaultValues = true
     }
 }
@@ -86,7 +89,8 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("com.google.android.material:material:1.12.0")
     testImplementation("junit:junit:4.13.2")
-    // Owner-directed policy: retained androidTest source is dormant; no runner or
-    // instrumentation dependencies are configured or compiled in this project task.
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }
-

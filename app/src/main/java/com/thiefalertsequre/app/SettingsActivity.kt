@@ -237,7 +237,7 @@ class SettingsActivity : FragmentActivity() {
         root.addView(alarmPresentationHeading)
         root.addView(space(8))
         root.addView(text(
-            "Choose independently whether the full-screen alarm presentation and automatic device locking are used. Turning either option OFF does not disable charger monitoring, the ten-second unplug grace period, alarm audio, or owner authentication. Android still controls full-screen notification eligibility and Device Admin consent.",
+            "Choose whether the fixed full-screen alarm presentation appears during an active alarm. This setting is independent of automatic device locking, which is managed under SCREEN LOCK & DEVICE ADMIN. Turning FSAA OFF does not disable charger monitoring, the ten-second unplug grace period, alarm audio, or owner authentication. Android still controls full-screen notification eligibility.",
             13f, R.color.tas_muted
         ))
         val fullScreenAccessGranted = Build.VERSION.SDK_INT < 34 ||
@@ -269,25 +269,6 @@ class SettingsActivity : FragmentActivity() {
         }
         root.addView(fsaaSwitch, matchWrap())
         root.addView(space(6))
-        val autoLockSwitch = Switch(this).apply {
-            text = "Automatic screen lock (Device Admin required)"
-            isChecked = AlarmPresentationSettings.isAutomaticScreenLockEnabled(this@SettingsActivity)
-            contentDescription = "Automatic screen lock ON/OFF"
-            var restoring = false
-            setOnCheckedChangeListener { _, enabled ->
-                if (restoring) return@setOnCheckedChangeListener
-                if (!AlarmPresentationSettings.setAutomaticScreenLockEnabled(this@SettingsActivity, enabled)) {
-                    restoring = true
-                    isChecked = !enabled
-                    restoring = false
-                    android.widget.Toast.makeText(this@SettingsActivity, "Could not save automatic screen-lock setting.", android.widget.Toast.LENGTH_LONG).show()
-                } else {
-                    render()
-                }
-            }
-        }
-        root.addView(autoLockSwitch, matchWrap())
-        root.addView(space(6))
         val fsaaEnabled = AlarmPresentationSettings.isFsaaEnabled(this)
         val fsaaStateLabel = when {
             !fsaaEnabled -> "FSAA PRESENTATION: OFF • alarm notification remains available"
@@ -295,15 +276,6 @@ class SettingsActivity : FragmentActivity() {
             else -> "FSAA PRESENTATION: ON • Android full-screen access required"
         }
         root.addView(text(fsaaStateLabel, 13f, R.color.tas_primary, true))
-        val autoLockEnabled = AlarmPresentationSettings.isAutomaticScreenLockEnabled(this)
-        val deviceAdminActive = getSystemService(android.app.admin.DevicePolicyManager::class.java)
-            .isAdminActive(ComponentName(this, ThiefAlertAdminReceiver::class.java))
-        val autoLockStateLabel = when {
-            !autoLockEnabled -> "AUTOMATIC SCREEN LOCK: OFF"
-            deviceAdminActive -> "AUTOMATIC SCREEN LOCK: ON"
-            else -> "AUTOMATIC SCREEN LOCK: ON • Device Admin activation required"
-        }
-        root.addView(text(autoLockStateLabel, 13f, R.color.tas_primary, true))
         root.addView(space(10))
         val soundsFlashHeading = text("ALARM FLASH ALERT", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_SOUNDS_FLASH] = soundsFlashHeading
@@ -440,6 +412,36 @@ class SettingsActivity : FragmentActivity() {
             "Set a PIN, pattern, or password in Android Security settings. ThiefAlertSeQure can request the keyguard through the optional active Device Administrator, but it cannot create or read your credential. Keep a secure screen lock configured for owner authentication.") { open(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
         addSystemSettingAction("Enable automatic alarm screen lock", "Device Administrator",
             "This opens Android's explicit Device Administrator consent screen. Activate ThiefAlertSeQure only if you want it to call lockNow() when the theft alarm starts. Android may show a warning because the app can lock the screen. You can deactivate it later in Android Security settings. This is not Device Owner enrollment and does not provide kiosk-level control.") { requestDeviceAdministrator() }
+        root.addView(space(8))
+        root.addView(text("Automatic screen lock", 14f, R.color.tas_text, true))
+        root.addView(text("When enabled, the device is locked as the alarm begins. This is separate from FSAA presentation. Android Device Administrator activation is also required.", 13f, R.color.tas_muted))
+        val autoLockSwitch = Switch(this).apply {
+            text = "Automatic screen lock (Device Admin required)"
+            isChecked = AlarmPresentationSettings.isAutomaticScreenLockEnabled(this@SettingsActivity)
+            contentDescription = "Automatic screen lock ON/OFF"
+            var restoring = false
+            setOnCheckedChangeListener { _, enabled ->
+                if (restoring) return@setOnCheckedChangeListener
+                if (!AlarmPresentationSettings.setAutomaticScreenLockEnabled(this@SettingsActivity, enabled)) {
+                    restoring = true
+                    isChecked = !enabled
+                    restoring = false
+                    android.widget.Toast.makeText(this@SettingsActivity, "Could not save automatic screen-lock setting.", android.widget.Toast.LENGTH_LONG).show()
+                } else {
+                    render()
+                }
+            }
+        }
+        root.addView(autoLockSwitch, matchWrap())
+        val autoLockEnabled = AlarmPresentationSettings.isAutomaticScreenLockEnabled(this)
+        val deviceAdminActive = getSystemService(android.app.admin.DevicePolicyManager::class.java)
+            .isAdminActive(ComponentName(this, ThiefAlertAdminReceiver::class.java))
+        val autoLockStateLabel = when {
+            !autoLockEnabled -> "AUTOMATIC SCREEN LOCK: OFF"
+            deviceAdminActive -> "AUTOMATIC SCREEN LOCK: ON"
+            else -> "AUTOMATIC SCREEN LOCK: ON • Device Admin activation required"
+        }
+        root.addView(text(autoLockStateLabel, 13f, R.color.tas_primary, true))
         val audioSettingsHeading = text("ALARM VOLUME", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_AUDIO] = audioSettingsHeading
         root.addView(audioSettingsHeading)

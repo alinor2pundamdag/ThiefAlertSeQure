@@ -35,6 +35,7 @@ class AlarmService : Service() {
     private var thermalFlashSuppressed = false
     private var thermalFlashController: ThermalFlashController? = null
     private var countdownWakeLock: android.os.PowerManager.WakeLock? = null
+    private var fsaaIntentPublishedForAlarmAt = 0L
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
         val label = when (change) {
             AudioManager.AUDIOFOCUS_GAIN -> "GAIN"
@@ -123,9 +124,12 @@ class AlarmService : Service() {
             startForeground(NOTIFICATION_ID, notification())
             BatchThreeUiBridge.refresh(this)
             AlarmRecoveryCoordinator.onServiceStarted(this)
-            // Keep the foreground service alive throughout the countdown.
-            // Device lock is coordinated with audio/flash at the shared deadline.
-            LocalTamperHistory.record(this, "alarm_service_started", "Foreground notification active; alarm outputs and optional device lock are scheduled for the shared countdown deadline")
+            // Keep the first notification non-full-screen. If enabled, request
+            // Keyguard now; the second ten-second interval starts only after that
+            // lock request. FSAA is published as a full-screen intent at deadline.
+            val alarmStartedAt = ProtectionStore(this).read().changedAtEpochMs
+            val presentationStartAt = lockDeviceIfAdminEnabled(alarmStartedAt)
+            LocalTamperHistory.record(this, "alarm_service_started", "Foreground alarm active; presentation countdown anchored at $presentationStartAt after the optional screen-lock request")
         } catch (error: Exception) {
             LocalTamperHistory.record(this, "alarm_service_start_failed", error.javaClass.simpleName + ": " + error.message)
             AlarmRecoveryCoordinator.onStartFailure(
@@ -196,13 +200,19 @@ class AlarmService : Service() {
             return
         }
         releaseCountdownWakeLock()
+        if (AlarmPresentationSettings.isFsaaEnabled(this) &&
+            fsaaIntentPublishedForAlarmAt != state.changedAtEpochMs
+        ) {
+            fsaaIntentPublishedForAlarmAt = state.changedAtEpochMs
+            // Publish the full-screen activity only when the post-lock countdown
+            // expires, so HTML, sound, and CFA begin together.
+            startForeground(NOTIFICATION_ID, notification(launchFsaa = true))
+        }
         if (player == null && toneController == null) startAlarmAudio()
         syncAlarmFlash()
         syncSecondaryAlarm()
         syncAlarmHaptics()
-        // Lock only when the same countdown deadline releases every alarm output.
-        // A screen-off during the countdown cannot cancel this service-owned task.
-        lockDeviceIfAdminEnabled(state.changedAtEpochMs)
+        // Screen lock is requested before the countdown, never at its deadline.
         volumeHandler.removeCallbacks(volumeEnforcement)
         volumeHandler.post(volumeEnforcement)
         LocalTamperHistory.record(
@@ -213,10 +223,13 @@ class AlarmService : Service() {
 
     private fun remainingOutputDelayMs(state: ProtectionState): Long =
         if (AlarmPresentationSettings.isFsaaEnabled(this)) {
-            AlarmPresentationPolicy.remainingCountdownMs(state.changedAtEpochMs, System.currentTimeMillis())
-        } else {
-            0L
-        }
+            val prefs = getSharedPreferences("alarm_service_lock_v1", MODE_PRIVATE)
+            val episode = SafePreferences.long(prefs, KEY_LOCK_REQUESTED_FOR_ALARM_AT, 0L)
+            val anchor = if (episode == state.changedAtEpochMs) {
+                SafePreferences.long(prefs, KEY_PRESENTATION_START_AT_EPOCH_MS, state.changedAtEpochMs)
+            } else state.changedAtEpochMs
+            AlarmPresentationPolicy.remainingCountdownMs(anchor, System.currentTimeMillis())
+        } else 0L
 
     /**
      * The torch is an independent visual alarm output. It starts only after the
@@ -490,7 +503,7 @@ class AlarmService : Service() {
         }
     }
 
-    private fun notification(): Notification {
+    private fun notification(launchFsaa: Boolean = false): Notification {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -523,7 +536,7 @@ class AlarmService : Service() {
             .setOngoing(true)
             .setAutoCancel(false)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        if (AlarmPresentationSettings.isFsaaEnabled(this) &&
+        if (launchFsaa && AlarmPresentationSettings.isFsaaEnabled(this) &&
             AlarmPresentationPolicy.shouldUseFullScreenIntent(Build.VERSION.SDK_INT, fullScreenAccessGranted)
         ) {
             // The fixed FSAA presentation is separate from the app dashboard and owner-auth flow.
@@ -533,47 +546,46 @@ class AlarmService : Service() {
         return builder.build()
     }
 
-    /** Force the keyguard before presenting the full-screen owner-authentication activity. */
-    private fun lockDeviceIfAdminEnabled(alarmStartedAtEpochMs: Long) {
-        if (!AlarmPresentationSettings.isAutomaticScreenLockEnabled(this)) {
-            LocalTamperHistory.record(this, "automatic_screen_lock_disabled", "Owner disabled automatic screen locking in app settings")
-            return
+    /** Request Keyguard once and return the persisted anchor for the post-lock countdown. */
+    private fun lockDeviceIfAdminEnabled(alarmStartedAtEpochMs: Long): Long {
+        val fallbackAnchor = alarmStartedAtEpochMs.takeIf { it > 0L } ?: System.currentTimeMillis()
+        val lockPrefs = getSharedPreferences("alarm_service_lock_v1", MODE_PRIVATE)
+        val previouslyRequested = runCatching {
+            SafePreferences.long(lockPrefs, KEY_LOCK_REQUESTED_FOR_ALARM_AT, 0L)
+        }.getOrDefault(0L)
+        if (alarmStartedAtEpochMs > 0L && previouslyRequested == alarmStartedAtEpochMs) {
+            return SafePreferences.long(lockPrefs, KEY_PRESENTATION_START_AT_EPOCH_MS, fallbackAnchor)
         }
-        // Device locking is an optional secondary response. Corrupt preferences,
-        // missing admin access, or OEM policy must never stop the audible alarm.
+        if (!AlarmPresentationSettings.isAutomaticScreenLockEnabled(this)) {
+            LocalTamperHistory.record(this, "automatic_screen_lock_disabled", "Owner disabled automatic screen locking; countdown uses alarm-start fallback")
+            return fallbackAnchor
+        }
         try {
             val manager = getSystemService(DevicePolicyManager::class.java)
             val keyguard = getSystemService(android.app.KeyguardManager::class.java)
             val admin = ComponentName(this, ThiefAlertAdminReceiver::class.java)
-            val lockPrefs = getSharedPreferences("alarm_service_lock_v1", MODE_PRIVATE)
-            val previouslyRequested = runCatching {
-                SafePreferences.long(lockPrefs, KEY_LOCK_REQUESTED_FOR_ALARM_AT, 0L)
-            }.getOrDefault(0L)
-            if (alarmStartedAtEpochMs > 0L && previouslyRequested == alarmStartedAtEpochMs) {
-                // Service starts may repeat during one alarm episode. Do not re-lock
-                // a phone the owner has already unlocked for this same alarm.
-                return
-            }
             if (!keyguard.isDeviceSecure) {
                 LocalTamperHistory.record(this, "automatic_screen_lock_unavailable", "No secure device PIN, pattern or password is configured")
-                return
+                return fallbackAnchor
             }
             if (!manager.isAdminActive(admin)) {
                 LocalTamperHistory.record(this, "automatic_screen_lock_unavailable", "Device administrator has not been activated")
-                return
+                return fallbackAnchor
             }
             manager.lockNow()
-            if (alarmStartedAtEpochMs > 0L &&
-                !lockPrefs.edit().putLong(KEY_LOCK_REQUESTED_FOR_ALARM_AT, alarmStartedAtEpochMs).commit()
+            val lockedAt = System.currentTimeMillis()
+            if (alarmStartedAtEpochMs > 0L && !lockPrefs.edit()
+                    .putLong(KEY_LOCK_REQUESTED_FOR_ALARM_AT, alarmStartedAtEpochMs)
+                    .putLong(KEY_PRESENTATION_START_AT_EPOCH_MS, lockedAt)
+                    .commit()
             ) {
-                LocalTamperHistory.record(this, "automatic_screen_lock_state_not_saved", "Device was locked, but the once-per-alarm marker could not be persisted")
+                LocalTamperHistory.record(this, "automatic_screen_lock_state_not_saved", "Device lock requested, but the countdown anchor could not be persisted")
             }
-            LocalTamperHistory.record(this, "automatic_screen_lock_requested", "Screen lock requested once for this alarm episode")
+            LocalTamperHistory.record(this, "automatic_screen_lock_requested", "Screen lock requested once; the second ten-second presentation countdown starts from this lock request")
+            return lockedAt
         } catch (error: Exception) {
-            // Never let a failed optional lock request abort alarm audio/vibration.
-            runCatching {
-                LocalTamperHistory.record(this, "automatic_screen_lock_failed", error.javaClass.simpleName + ": " + error.message)
-            }
+            LocalTamperHistory.record(this, "automatic_screen_lock_failed", error.javaClass.simpleName + ": " + error.message)
+            return fallbackAnchor
         }
     }
 
@@ -657,5 +669,6 @@ class AlarmService : Service() {
         private const val VOLUME_ENFORCEMENT_INTERVAL_MS = 500L
         private const val COUNTDOWN_WAKE_LOCK_TIMEOUT_MS = 30_000L
         private const val KEY_LOCK_REQUESTED_FOR_ALARM_AT = "lock_requested_for_alarm_started_at"
+        private const val KEY_PRESENTATION_START_AT_EPOCH_MS = "presentation_start_at_epoch_ms"
     }
 }

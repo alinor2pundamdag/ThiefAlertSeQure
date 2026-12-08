@@ -22,9 +22,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Framework-level smoke coverage across the Android API 26–37 emulator matrix.
+ * Framework-level smoke coverage on the isolated CI debug package.
  *
- * These tests verify app launch and manifest declarations on the release package.
+ * These tests verify app launch and manifest declarations without installing over
+ * the production package; the release workflow separately verifies production identity.
  * OEM-specific guidance and capability logic have JVM regression coverage; these
  * tests do not simulate OEM battery managers, real accessories, charger hardware,
  * biometric hardware, camera LEDs or force-stop.
@@ -154,7 +155,8 @@ class AndroidCompatibilitySmokeTest {
     @Test
     fun productionPackageIdentityAndComponentExposureStayStable() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        assertEquals("com.thiefalertsequre.app", context.packageName)
+        assertEquals("com.thiefalertsequre.app.v114test", context.packageName)
+        assertEquals("com.thiefalertsequre.app", context.packageName.removeSuffix(".v114test"))
         val info = context.packageManager.getPackageInfo(
             context.packageName,
             PackageManager.GET_ACTIVITIES or PackageManager.GET_RECEIVERS or

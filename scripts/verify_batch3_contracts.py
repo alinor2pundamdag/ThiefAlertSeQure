@@ -63,10 +63,17 @@ checks = {
     "theme catalog contains curated and generated palettes":
         "val all = base + generatedPalettes()" in theme
         and "(0 until 104)" in theme,
-    "FSAA presentation and automatic screen lock remain independently owner-toggleable":
+    "FSAA control exists only in Alarm Display and automatic lock control exists only in Security":
         "setFsaaEnabled" in presentation and "setAutomaticScreenLockEnabled" in presentation
         and "FSAA lock-screen presentation" in settings
-        and "Automatic screen lock (Device Admin required)" in settings,
+        and "Automatic screen lock (Device Admin required)" in settings
+        and settings.index("val alarmPresentationHeading") < settings.index("val soundsFlashHeading")
+        and "Automatic screen lock (Device Admin required)" not in settings.split("val alarmPresentationHeading", 1)[1].split("val soundsFlashHeading", 1)[0]
+        and "Automatic screen lock (Device Admin required)" in settings.split('val securityHeading', 1)[1].split('val audioSettingsHeading', 1)[0]
+        and "AUTOMATIC SCREEN LOCK:" not in settings.split("val alarmPresentationHeading", 1)[1].split("val soundsFlashHeading", 1)[0],
+    "alarm locks before re-posting notification so Android can launch FSAA over Keyguard":
+        alarm.index("lockDeviceIfAdminEnabled(alarmStartedAt)") < alarm.index("startForeground(NOTIFICATION_ID, notification())", alarm.index("lockDeviceIfAdminEnabled(alarmStartedAt)"))
+        and "optional device lock requested before the FSAA notification refresh" in alarm,
     "FSAA presentation is suppressed when the owner disables it":
         "AlarmPresentationSettings.isFsaaEnabled(this)" in alarm
         and "AlarmPresentationSettings.isFsaaEnabled(this)" in fsaa,

@@ -62,7 +62,7 @@ jobs:
       - name: Mark branch and pull-request builds as development-only
         run: echo "RELEASE_SIGNING_CONFIGURED=false" >> "$GITHUB_ENV"
 
-      - name: Verify instrumentation is disabled
+      - name: Verify instrumentation allowlist and emulator isolation
         run: python3 scripts/verify_no_instrumentation.py
 
       - name: Verify optional ranging permission boundary
