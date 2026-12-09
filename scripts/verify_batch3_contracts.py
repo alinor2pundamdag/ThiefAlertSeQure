@@ -78,7 +78,9 @@ checks = {
         and "AUTOMATIC SCREEN LOCK:" not in settings.split("val alarmPresentationHeading", 1)[1].split("val soundsFlashHeading", 1)[0],
     "FSAA presentation is suppressed when the owner disables it":
         "AlarmPresentationSettings.isFsaaEnabled(this)" in alarm
-        and "AlarmPresentationSettings.isFsaaEnabled(this)" in fsaa,
+        and "AlarmPresentationSettings.isFsaaEnabled(this)" in fsaa
+        and "cancel(FSAA_NOTIFICATION_ID)" in alarm
+        and "finish()" in fsaa.split("override fun onResume()", 1)[1].split("private fun applyAlarmPresentationWindow", 1)[0],
     "ProtectionEngine owns the only ten-second countdown; alarm outputs have no second delay":
         "const val COUNTDOWN_MS = 10_000L" in protection_engine
         and "remainingOutputDelayMs" not in alarm
