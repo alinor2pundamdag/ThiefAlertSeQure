@@ -216,19 +216,33 @@ class AlarmService : Service() {
                 // Keeping one stable ID preserves the FGS while allowing Android
                 // to evaluate the FSAA PendingIntent after the optional device lock.
                 runCatching {
+                    val fsiEligible = isFsaaNotificationEligible()
                     startForeground(NOTIFICATION_ID, notification(launchFsaa = true))
-                    fsaaIntentPublishedForAlarmAt = state.changedAtEpochMs
-                    getSharedPreferences(FsaaAlarmActivity.DIAGNOSTICS_PREFS, MODE_PRIVATE).edit()
-                        .putLong(FsaaAlarmActivity.KEY_LAST_NOTIFICATION_POSTED_ALARM_AT, state.changedAtEpochMs)
-                        .remove(FsaaAlarmActivity.KEY_LAST_NOTIFICATION_FAILED_ALARM_AT)
-                        .remove(FsaaAlarmActivity.KEY_LAST_LAUNCH_NOT_OBSERVED_ALARM_AT)
-                        .commit()
-                    LocalTamperHistory.record(
-                        this, "fsaa_full_screen_notification_published",
-                        "Full-screen alarm notification posted immediately at alarm activation"
-                    )
-                    if (isFsaaNotificationEligible()) {
+                    if (fsiEligible) {
+                        fsaaIntentPublishedForAlarmAt = state.changedAtEpochMs
+                        getSharedPreferences(FsaaAlarmActivity.DIAGNOSTICS_PREFS, MODE_PRIVATE).edit()
+                            .putLong(FsaaAlarmActivity.KEY_LAST_NOTIFICATION_POSTED_ALARM_AT, state.changedAtEpochMs)
+                            .remove(FsaaAlarmActivity.KEY_LAST_NOTIFICATION_FAILED_ALARM_AT)
+                            .remove(FsaaAlarmActivity.KEY_LAST_LAUNCH_NOT_OBSERVED_ALARM_AT)
+                            .commit()
+                        LocalTamperHistory.record(
+                            this, "fsaa_full_screen_notification_published",
+                            "Eligible full-screen alarm notification posted immediately at alarm activation"
+                        )
                         scheduleFsaaLaunchWatchdog(state.changedAtEpochMs)
+                    } else {
+                        // Do not mark a gated notification as published. If the owner
+                        // grants access or restores channel importance while the alarm
+                        // is active, PermissionChangeMonitor can retry the FSI update.
+                        fsaaIntentPublishedForAlarmAt = 0L
+                        getSharedPreferences(FsaaAlarmActivity.DIAGNOSTICS_PREFS, MODE_PRIVATE).edit()
+                            .remove(FsaaAlarmActivity.KEY_LAST_NOTIFICATION_POSTED_ALARM_AT)
+                            .remove(FsaaAlarmActivity.KEY_LAST_LAUNCH_NOT_OBSERVED_ALARM_AT)
+                            .commit()
+                        LocalTamperHistory.record(
+                            this, "fsaa_full_screen_notification_gated",
+                            "FSAA is ON but Android full-screen access, app notifications, or HIGH alarm-channel eligibility is not satisfied"
+                        )
                     }
                 }.onFailure {
                     getSharedPreferences(FsaaAlarmActivity.DIAGNOSTICS_PREFS, MODE_PRIVATE).edit()
