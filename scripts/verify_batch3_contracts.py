@@ -125,6 +125,8 @@ checks = {
         "Do Not Disturb policy access" in permissions_page
         and "Notification Access (notification listener)" in permissions_page
         and "Accessibility Service" in permissions_page
+        and "isNotificationPolicyAccessGranted" in permissions_page
+        and "getEnabledListenerPackages" in permissions_page
         and "CONFIGURED — no separate Special Access permission exists" in permissions_page,
     "successful owner authentication dispatches an explicit authenticated alarm-stop command":
         "AlarmService.stopAfterAuthenticatedDisarm(appContext)" in owner_auth
