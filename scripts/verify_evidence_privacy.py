@@ -13,6 +13,7 @@ location = (ROOT / "app/src/main/java/com/thiefalertsequre/app/EvidenceLocationC
 vault = (ROOT / "app/src/main/java/com/thiefalertsequre/app/LocalEvidenceVault.kt").read_text(encoding="utf-8")
 camera_vault = (ROOT / "app/src/main/java/com/thiefalertsequre/app/CameraEvidenceVault.kt").read_text(encoding="utf-8")
 camera_capture = (ROOT / "app/src/main/java/com/thiefalertsequre/app/CameraEvidenceCapture.kt").read_text(encoding="utf-8")
+permissions_center = (ROOT / "app/src/main/java/com/thiefalertsequre/app/MyPermissionsActivity.kt").read_text(encoding="utf-8")
 camera_policy = (ROOT / "app/src/main/java/com/thiefalertsequre/app/CameraEvidencePolicy.kt").read_text(encoding="utf-8")
 settings = (ROOT / "app/src/main/java/com/thiefalertsequre/app/SettingsActivity.kt").read_text(encoding="utf-8")
 privacy = (ROOT / "docs/PRIVACY_POLICY.md").read_text(encoding="utf-8")
@@ -38,8 +39,12 @@ required = {
         "getLastKnownLocation" in location and "getCurrentLocation" in location and "requestSingleUpdate" in location and "requestLocationUpdates" not in location and "CURRENT_LOCATION_TIMEOUT_MS = 20_000L" in location,
     "freshness is based on monotonic fix age":
         "elapsedRealtimeNanos" in location and "RECENT_CACHED_FIX" in location and "STALE_CACHED_FIX" in location,
-    "owner sees an explicit consent explanation before location permission request":
-        "Save a location snapshot?" in settings and "requestEvidenceLocation.launch" in settings and "Request a current location?" in settings and "requestCurrentEvidenceLocation.launch" in settings,
+    "owner sees an explicit consent explanation before location permission request, with the request centralized":
+        "Save a location snapshot?" in settings and "Request a current location?" in settings
+        and "Intent(this, MyPermissionsActivity::class.java)" in settings
+        and "requestEvidenceLocation.launch" not in settings
+        and "requestCurrentEvidenceLocation.launch" not in settings
+        and "locationRequest.launch" in permissions_center,
     "vault uses AES-GCM local encryption with purpose-bound AAD":
         "LocalPreferenceCipher.encrypt(PURPOSE" in vault and "LocalPreferenceCipher.decrypt(PURPOSE" in vault,
     "vault enforces bounded records and retention":
@@ -73,10 +78,13 @@ required = {
         and 'android:name="android.hardware.camera.front" android:required="false"' in (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
         and "android.permission.FOREGROUND_SERVICE_CAMERA" not in permissions
         and 'android:foregroundServiceType="camera"' not in (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8"),
-    "camera permission is requested only after explicit owner opt-in":
+    "camera permission is requested only after explicit owner opt-in through My Permissions":
         "Enable front-camera photo evidence?" in settings
-        and "requestCameraEvidencePermission.launch(Manifest.permission.CAMERA)" in settings
-        and "CAMERA permission is requested only after you choose Enable" in settings,
+        and "CameraEvidenceCapture.setEnabled(this, true)" in settings
+        and "Intent(this, MyPermissionsActivity::class.java)" in settings
+        and "requestCameraEvidencePermission" not in settings
+        and "cameraRequest.launch(Manifest.permission.CAMERA)" in permissions_center
+        and "CAMERA permission is requested only from Settings → My Permissions after you choose Enable" in settings,
     "photo capture is gated by successful authentication and a visible Activity":
         "CameraEvidenceCapture.captureAfterSuccessfulAuthentication(this@MainActivity)" in main
         and "captureAfterFailedAuthentication" in main
