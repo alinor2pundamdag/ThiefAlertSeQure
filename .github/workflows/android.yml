@@ -93,6 +93,17 @@ jobs:
       - name: Verify release preflight parity
         run: python3 scripts/verify_release_preflight_parity.py
 
+      - name: Resolve debug and release runtime dependency graphs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/dependency-audit"
+          ./gradlew :app:dependencies --configuration debugRuntimeClasspath --no-daemon --console=plain > "$RUNNER_TEMP/dependency-audit/debug-runtime.txt"
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon --console=plain > "$RUNNER_TEMP/dependency-audit/release-runtime.txt"
+          test -s "$RUNNER_TEMP/dependency-audit/debug-runtime.txt"
+          test -s "$RUNNER_TEMP/dependency-audit/release-runtime.txt"
+          echo "Resolved debug and release runtime dependency graphs."
+
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
 
@@ -383,5 +394,12 @@ jobs:
         with:
           name: ${{ env.APK_ARTIFACT_NAME }}
           path: ${{ env.APK_PATH }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-runtime-dependency-graphs
+          path: ${{ runner.temp }}/dependency-audit/*.txt
           if-no-files-found: error
           retention-days: 14
