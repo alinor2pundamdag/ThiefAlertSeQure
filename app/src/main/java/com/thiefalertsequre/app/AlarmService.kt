@@ -126,7 +126,7 @@ class AlarmService : Service() {
             // Promote immediately before locking the device; lockNow() may
             // turn the display off and must not delay the FGS startup deadline.
             startForeground(NOTIFICATION_ID, notification())
-            acquireActiveAlarmWakeLock()
+            if (hasAnyEnabledAlarmOutput()) acquireActiveAlarmWakeLock() else releaseActiveAlarmWakeLock()
             BatchThreeUiBridge.refresh(this)
             AlarmRecoveryCoordinator.onServiceStarted(this)
             // ProtectionEngine owns the only ten-second countdown. Once the
@@ -440,7 +440,9 @@ class AlarmService : Service() {
         volumeHandler.post {
             toneController?.stop()
             toneController = null
-            if (ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED && player == null) {
+            if (ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED &&
+                AlarmSoundStore.isAlarmSoundEnabled(this) && player == null
+            ) {
                 val defaultUri = Uri.parse("android.resource://$packageName/${R.raw.default_alarm}")
                 startAlarmAudio(defaultUri, true, defaultUri)
             }
@@ -518,14 +520,11 @@ class AlarmService : Service() {
                         )
                     }.onFailure {
                         LocalTamperHistory.record(this, "alarm_audio_start_failed", it.javaClass.simpleName + ": " + it.message)
-                        if (!usingDefault) {
-                            if (player === prepared) player = null
-                            runCatching { prepared.release() }
-                            startAlarmAudio(defaultUri, true, defaultUri)
-                        } else {
-                            if (player === prepared) player = null
-                            runCatching { prepared.release() }
-                            startVibrationFallback()
+                        if (player === prepared) player = null
+                        runCatching { prepared.release() }
+                        if (AlarmSoundStore.isAlarmSoundEnabled(this)) {
+                            if (!usingDefault) startAlarmAudio(defaultUri, true, defaultUri)
+                            else startVibrationFallback()
                         }
                     }
                 } else {                    if (player === prepared) player = null
@@ -557,7 +556,9 @@ class AlarmService : Service() {
             if (player === media) player = null
             runCatching { media.release() }
             LocalTamperHistory.record(this, "alarm_audio_open_failed", error.javaClass.simpleName + ": " + error.message)
-            if (!usingDefault) startAlarmAudio(defaultUri, true, defaultUri) else startVibrationFallback()
+            if (AlarmSoundStore.isAlarmSoundEnabled(this)) {
+                if (!usingDefault) startAlarmAudio(defaultUri, true, defaultUri) else startVibrationFallback()
+            }
         }
     }
 
