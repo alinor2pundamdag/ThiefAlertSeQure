@@ -1,0 +1,544 @@
+package com.thiefalertsequre.app
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.KeyguardManager
+import android.app.NotificationManager
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+
+/**
+ * Live permission and special-access inventory. Every status is read from Android
+ * on resume; the wizard only opens a system request/settings surface after an
+ * explicit tap and never tries to grant access itself.
+ */
+class MyPermissionsActivity : FragmentActivity() {
+    private data class AccessRow(
+        val id: String,
+        val title: String,
+        val permissionName: String,
+        val feature: String,
+        val status: String,
+        val detail: String,
+        val actionLabel: String?
+    )
+
+    private val notificationRequest = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { render() }
+    private val cameraRequest = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { render() }
+    private val locationRequest = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { render() }
+    private val bluetoothRequest = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { render() }
+
+    private val wizardPrefs get() = getSharedPreferences(PREFS, MODE_PRIVATE)
+    private val monitorPrefs get() = getSharedPreferences(ProtectionMonitorService.PREFS, MODE_PRIVATE)
+    private val monitorEnabled get() = SafePreferences.boolean(
+        monitorPrefs, ProtectionMonitorService.KEY_ENABLED, ProtectionMonitorPolicy.DEFAULT_ENABLED
+    )
+    private val fsaaEnabled get() = AlarmPresentationSettings.isFsaaEnabled(this)
+    private val autoLockEnabled get() = AlarmPresentationSettings.isAutomaticScreenLockEnabled(this)
+    private val cameraEvidenceEnabled get() = CameraEvidenceCapture.isEnabled(this)
+    private val a2Enabled get() = SafePreferences.boolean(
+        monitorPrefs, ProtectionMonitorService.KEY_BT_ALERT_ENABLED, false
+    )
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra(EXTRA_START_WIZARD, false)) {
+            wizardPrefs.edit().putBoolean(KEY_WIZARD_ACTIVE, true).commit()
+        }
+        render()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        PermissionChangeMonitor.check(this)
+        render()
+    }
+
+    private fun render() {
+        val palette = ThemeStore.get(this)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(palette.background)
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(24), dp(20), dp(30))
+        }
+        scroll.addView(root)
+        root.addView(text("SETTINGS • ACCESS CONTROL", 11f, palette.primary, true))
+        root.addView(space(6))
+        root.addView(text("My Permissions", 28f, palette.text, true).markAsPageHeading())
+        root.addView(space(6))
+        root.addView(text(
+            "Live Android permission and special-access status. Android controls every grant. Optional features remain off until you enable and authorize them.",
+            13f, palette.muted
+        ))
+        root.addView(space(14))
+
+        val rows = buildRows()
+        val requiredProblems = rows.filter {
+            it.status.startsWith("DENIED") || it.status.startsWith("RESTRICTED")
+        }
+        if (requiredProblems.isNotEmpty()) {
+            root.addView(card(palette) {
+                addView(text("ACCESS NEEDS ATTENTION", 11f, palette.warning, true))
+                addView(space(5))
+                addView(text(
+                    requiredProblems.joinToString("\n") { "• ${it.title}: ${it.status}" },
+                    13f, palette.text
+                ))
+            }, LinearLayout.LayoutParams(-1, -2))
+            root.addView(space(10))
+        }
+
+        renderWizard(root, palette)
+        root.addView(space(12))
+        root.addView(text("RUNTIME PERMISSIONS & SPECIAL ACCESS", 11f, palette.primary, true))
+        root.addView(space(8))
+        rows.forEach { row ->
+            root.addView(card(palette) {
+                addView(text(row.title, 16f, palette.text, true))
+                addView(space(4))
+                addView(text(row.status, 11f, statusColor(row.status, palette), true))
+                addView(space(5))
+                addView(text("Android permission / access: ${row.permissionName}", 11f, palette.muted))
+                addView(space(4))
+                addView(text("Feature dependency: ${row.feature}", 12f, palette.text))
+                addView(space(4))
+                addView(text(row.detail, 12f, palette.muted))
+                row.actionLabel?.let { label ->
+                    addView(space(8))
+                    addView(button(label, palette) { performAction(row.id) })
+                }
+            }, LinearLayout.LayoutParams(-1, -2))
+            root.addView(space(8))
+        }
+
+        root.addView(card(palette) {
+            addView(text("NOT REQUESTED BY THIS APP", 11f, palette.primary, true))
+            addView(space(5))
+            addView(text(
+                "Contacts, SMS, microphone, call logs, accessibility-service control, overlay access, and broad storage access are not required by the current protection features. Do not grant unrelated access.",
+                12f, palette.muted
+            ))
+        }, LinearLayout.LayoutParams(-1, -2))
+
+        val navigationShell = DashboardNavigation.wrap(this, scroll, DashboardNavigation.SETTINGS)
+        setContentView(navigationShell)
+        AndroidDeviceCompatibility.applySystemBarInsets(navigationShell)
+        ThemeRuntime.apply(this, navigationShell)
+    }
+
+    private fun renderWizard(root: LinearLayout, palette: ThemePalette) {
+        if (!wizardPrefs.getBoolean(KEY_WIZARD_ACTIVE, false) ||
+            wizardPrefs.getBoolean(KEY_WIZARD_COMPLETED, false)
+        ) return
+
+        val skipped = wizardPrefs.getStringSet(KEY_WIZARD_SKIPPED, emptySet()).orEmpty()
+        val pending = wizardSteps(skipped)
+        if (pending.isEmpty()) {
+            wizardPrefs.edit().putBoolean(KEY_WIZARD_COMPLETED, true).commit()
+            root.addView(card(palette) {
+                addView(text("FIRST-RUN ACCESS SETUP COMPLETE", 11f, palette.success, true))
+                addView(space(5))
+                addView(text(
+                    "All required steps were granted or explicitly skipped. You can review and change every access item below at any time.",
+                    13f, palette.muted
+                ))
+            })
+            return
+        }
+
+        val current = pending.first()
+        val number = currentIndex(skipped) + 1
+        val title = wizardTitle(current)
+        root.addView(card(palette) {
+            addView(text("FIRST-RUN ACCESS WIZARD", 11f, palette.primary, true))
+            addView(space(5))
+            addView(text("Step $number • $title", 17f, palette.text, true))
+            addView(space(5))
+            addView(text(wizardExplanation(current), 13f, palette.muted))
+            addView(space(9))
+            addView(button(wizardActionLabel(current), palette) { performAction(current) })
+            addView(space(5))
+            addView(button("Skip this step for now", palette, outlined = true) {
+                val next = skipped.toMutableSet().apply { add(current) }
+                wizardPrefs.edit().putStringSet(KEY_WIZARD_SKIPPED, next).commit()
+                render()
+            })
+        })
+    }
+
+    private fun wizardSteps(skipped: Set<String>): List<String> {
+        val notificationsGranted = notificationsAllowed()
+        val exactSupported = Build.VERSION.SDK_INT >= 31
+        val exactGranted = !exactSupported || runCatching {
+            getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+        }.getOrDefault(false)
+        val fullScreenRequired = Build.VERSION.SDK_INT >= 34 && fsaaEnabled
+        val fullScreenGranted = !fullScreenRequired || runCatching {
+            getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+        }.getOrDefault(false)
+        val secureLockReady = runCatching {
+            getSystemService(KeyguardManager::class.java).isDeviceSecure
+        }.getOrDefault(false)
+        val adminRequired = autoLockEnabled || cameraEvidenceEnabled
+        val adminActive = isDeviceAdminActive()
+        val ordered = PermissionWizardPolicy.requiredSteps(
+            notificationsGranted = notificationsGranted,
+            exactAlarmSupported = exactSupported && monitorEnabled,
+            exactAlarmGranted = exactGranted,
+            fullScreenAccessRequired = fullScreenRequired,
+            fullScreenAccessGranted = fullScreenGranted,
+            secureDeviceLockReady = secureLockReady,
+            deviceAdminRequired = adminRequired,
+            deviceAdminActive = adminActive,
+            skipped = skipped
+        )
+        return ordered
+    }
+
+    private fun currentIndex(skipped: Set<String>): Int {
+        val all = listOf("notifications", "exact", "fullscreen", "secure_lock", "admin")
+        return all.count { id -> isStepSatisfied(id) || id in skipped }
+    }
+
+    private fun isStepSatisfied(id: String): Boolean = when (id) {
+        "notifications" -> notificationsAllowed()
+        "exact" -> Build.VERSION.SDK_INT < 31 || !monitorEnabled ||
+            runCatching { getSystemService(AlarmManager::class.java).canScheduleExactAlarms() }.getOrDefault(false)
+        "fullscreen" -> Build.VERSION.SDK_INT < 34 || !fsaaEnabled ||
+            runCatching { getSystemService(NotificationManager::class.java).canUseFullScreenIntent() }.getOrDefault(false)
+        "secure_lock" -> runCatching { getSystemService(KeyguardManager::class.java).isDeviceSecure }.getOrDefault(false)
+        "admin" -> !(autoLockEnabled || cameraEvidenceEnabled) || isDeviceAdminActive()
+        else -> true
+    }
+
+    private fun buildRows(): List<AccessRow> {
+        val notifications = notificationsAllowed()
+        val exactSupported = Build.VERSION.SDK_INT >= 31
+        val exact = !exactSupported || runCatching {
+            getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+        }.getOrDefault(false)
+        val fullScreenSupported = Build.VERSION.SDK_INT >= 34
+        val fullScreen = !fullScreenSupported || runCatching {
+            getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+        }.getOrDefault(false)
+        val secureLock = runCatching { getSystemService(KeyguardManager::class.java).isDeviceSecure }.getOrDefault(false)
+        val admin = isDeviceAdminActive()
+        val batteryExempt = Build.VERSION.SDK_INT < 23 || runCatching {
+            getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        }.getOrDefault(false)
+        val frontCamera = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)
+        val cameraGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val locationCoarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val locationFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val locationGranted = locationCoarse || locationFine
+        val bluetoothSupported = packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH) ||
+            packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)
+        val bluetoothGranted = Build.VERSION.SDK_INT < 31 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        val installSupported = Build.VERSION.SDK_INT >= 26
+        val installAllowed = !installSupported || runCatching { packageManager.canRequestPackageInstalls() }.getOrDefault(false)
+        val alarmChannelImportance = runCatching {
+            getSystemService(NotificationManager::class.java).getNotificationChannel(AlarmService.CHANNEL_ID)?.importance
+        }.getOrNull()
+        val alarmChannelStatus = when {
+            alarmChannelImportance == null -> "UNKNOWN — created when alarm service first runs"
+            alarmChannelImportance == NotificationManager.IMPORTANCE_NONE -> "DENIED — alarm channel blocked"
+            else -> "GRANTED"
+        }
+        val cameraStatus = when {
+            !frontCamera -> "UNAVAILABLE — no front camera reported"
+            cameraGranted -> if (cameraEvidenceEnabled) "GRANTED" else "GRANTED — feature currently OFF"
+            !cameraEvidenceEnabled -> "NOT REQUIRED — photo evidence feature OFF"
+            else -> runtimeDeniedStatus(Manifest.permission.CAMERA, "camera")
+        }
+        val locationStatus = if (locationGranted) {
+            if (locationFine) "GRANTED — precise location" else "GRANTED — approximate location"
+        } else {
+            "NOT REQUIRED — only for an owner-requested one-shot snapshot"
+        }
+        val bluetoothStatus = when {
+            !bluetoothSupported -> "UNAVAILABLE — no Bluetooth hardware reported"
+            Build.VERSION.SDK_INT < 31 -> "GRANTED — legacy install-time Bluetooth permission"
+            bluetoothGranted && a2Enabled -> "GRANTED"
+            bluetoothGranted -> "GRANTED — A2 feature currently OFF"
+            !a2Enabled -> "NOT REQUIRED — trusted Bluetooth feature OFF"
+            else -> runtimeDeniedStatus(Manifest.permission.BLUETOOTH_CONNECT, "bluetooth")
+        }
+        val adminStatus = when {
+            admin -> "GRANTED"
+            autoLockEnabled || cameraEvidenceEnabled -> "DENIED — required by enabled feature"
+            else -> "NOT REQUIRED — automatic lock and failed device-PIN evidence are OFF"
+        }
+        val fullscreenStatus = when {
+            !fullScreenSupported -> "NOT REQUIRED — no separate access gate on this Android version"
+            !fsaaEnabled -> "NOT REQUIRED — FSAA feature OFF"
+            fullScreen -> "GRANTED"
+            else -> "DENIED — FSAA lock-screen presentation may be restricted"
+        }
+        val exactStatus = when {
+            !exactSupported -> "UNAVAILABLE — no separate exact-alarm access gate"
+            !monitorEnabled -> "NOT REQUIRED — charger monitor OFF"
+            exact -> "GRANTED"
+            else -> "DENIED — alarm deadline may use delayed fallback"
+        }
+        val notificationStatus = when {
+            notifications -> "GRANTED"
+            Build.VERSION.SDK_INT >= 33 -> runtimeDeniedStatus(Manifest.permission.POST_NOTIFICATIONS, "notifications")
+            else -> "DENIED — app notifications disabled in Android settings"
+        }
+        val batteryStatus = when {
+            Build.VERSION.SDK_INT < 23 -> "UNAVAILABLE — not applicable"
+            batteryExempt -> "GRANTED — battery optimization exemption active"
+            else -> "OPTIONAL — Android may restrict background work"
+        }
+        val installStatus = when {
+            !installSupported -> "UNAVAILABLE — Android 7.1 and earlier"
+            installAllowed -> "GRANTED"
+            else -> "NOT REQUIRED — only for owner-initiated official APK updates"
+        }
+
+        return listOf(
+            AccessRow("notifications", "App notifications", if (Build.VERSION.SDK_INT >= 33) "android.permission.POST_NOTIFICATIONS" else "Android app notification setting", "Foreground protection status and alarm notifications", notificationStatus, "Required for visible monitor/alarm notifications. Android 13+ uses a runtime permission; earlier versions use app notification settings.", if (notifications) null else "Enable notifications"),
+            AccessRow("exact", "Alarms & reminders", "android.permission.SCHEDULE_EXACT_ALARM", "Precise charger-removal countdown and deadline recovery", exactStatus, "Android 12+ controls exact-alarm special access. If denied, the scheduler uses a fallback that can be delayed.", if (exactStatus.startsWith("DENIED")) "Open exact-alarm access" else null),
+            AccessRow("fullscreen", "Full-screen intent access", "android.permission.USE_FULL_SCREEN_INTENT", "FSAA HTML lock-screen presentation", fullscreenStatus, "Android 14+ controls full-screen intent access separately. The app checks actual access and keeps alarm audio/flash independent.", if (fullscreenStatus.startsWith("DENIED")) "Open full-screen access" else null),
+            AccessRow("secure_lock", "Secure device lock", "Android Keyguard credential (PIN / pattern / password)", "Native owner authentication and recovery", if (secureLock) "GRANTED" else "DENIED — configure a secure Android lock", "Android verifies the credential. ThiefAlertSeQure never reads or stores the PIN, pattern, password, or biometric template.", if (secureLock) null else "Open Android screen-lock settings"),
+            AccessRow("admin", "Device Administrator", "DeviceAdminReceiver policies: force-lock, watch-login", "Automatic Screen Lock and failed device-credential event detection", adminStatus, "Owner activation is required. This is not Device Owner enrollment and does not grant kiosk privileges.", if (adminStatus.startsWith("DENIED")) "Activate Device Administrator" else null),
+            AccessRow("camera", "Camera permission", "android.permission.CAMERA", "Optional encrypted front-camera evidence after authentication events", cameraStatus, "Only requested after you enable front-camera evidence. The CFA torch uses Android's torch API and does not need CAMERA permission.", if (!frontCamera || cameraGranted) null else if (cameraEvidenceEnabled) "Grant camera permission" else "Open photo-evidence settings"),
+            AccessRow("location", "Location permission", "android.permission.ACCESS_COARSE_LOCATION / ACCESS_FINE_LOCATION", "Optional owner-requested one-shot evidence location", locationStatus, "No background location or tracking. The app requests a single bounded location fix only after you explicitly ask for it.", if (locationGranted) null else "Grant one-shot location access"),
+            AccessRow("bluetooth", "Nearby devices / Bluetooth Connect", "android.permission.BLUETOOTH_CONNECT", "Optional trusted Bluetooth separation alert", bluetoothStatus, "Android 12+ requires Connect at runtime when you select a paired accessory. No Bluetooth Scan or location permission is requested.", if (!bluetoothSupported || bluetoothGranted) null else if (a2Enabled) "Grant Bluetooth Connect" else "Open Bluetooth feature settings"),
+            AccessRow("battery", "Battery optimization exemption", "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "Optional background reliability recommendation", batteryStatus, "This is optional and may increase battery use. It cannot override Force stop or manufacturer-specific power controls.", if (Build.VERSION.SDK_INT < 23 || batteryExempt) null else "Review battery optimization"),
+            AccessRow("install", "Install unknown apps", "android.permission.REQUEST_INSTALL_PACKAGES", "Manual owner-initiated official GitHub APK update", installStatus, "Only needed when you choose to install an update from this app. It does not install silently; Android's package installer still requires owner confirmation.", if (!installSupported || installAllowed) null else "Open install-source access"),
+            AccessRow("alarm_channel", "Anti-theft alarm notification channel", "Android notification-channel setting", "Alarm and recovery notification visibility", alarmChannelStatus, "Android can block or lower notification channels independently from the app-level notification permission.", if (alarmChannelStatus.startsWith("DENIED")) "Open alarm notification channel" else null)
+        )
+    }
+
+    private fun notificationsAllowed(): Boolean {
+        val runtime = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        return runtime && runCatching { NotificationManagerCompat.from(this).areNotificationsEnabled() }.getOrDefault(false)
+    }
+
+    private fun runtimeDeniedStatus(permission: String, key: String): String {
+        val restricted = wizardPrefs.getBoolean("requested_$key", false) &&
+            !shouldShowRequestPermissionRationale(permission)
+        return if (restricted) "RESTRICTED — Android may require App info to re-enable" else "DENIED — permission not granted"
+    }
+
+    private fun isDeviceAdminActive(): Boolean = runCatching {
+        getSystemService(DevicePolicyManager::class.java)
+            .isAdminActive(ComponentName(this, ThiefAlertAdminReceiver::class.java))
+    }.getOrDefault(false)
+
+    private fun performAction(id: String) {
+        when (id) {
+            "notifications" -> {
+                val permissionMissing = Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                val requestedBefore = wizardPrefs.getBoolean("requested_notifications", false)
+                if (permissionMissing && requestedBefore &&
+                    !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+                ) {
+                    openAppInfo()
+                } else if (permissionMissing) {
+                    wizardPrefs.edit().putBoolean("requested_notifications", true).commit()
+                    notificationRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                }
+            }
+            "exact" -> open(
+                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")),
+                AndroidDeviceCompatibility.appInfoIntent(packageName)
+            )
+            "fullscreen" -> if (Build.VERSION.SDK_INT >= 34) open(
+                Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")),
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            )
+            "secure_lock" -> open(Intent(Settings.ACTION_SECURITY_SETTINGS))
+            "admin" -> {
+                val component = ComponentName(this, ThiefAlertAdminReceiver::class.java)
+                val request = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                    .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, component)
+                    .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Allow ThiefAlertSeQure to lock the screen when the anti-theft alarm is activated and observe failed device-credential attempts while the alarm is active.")
+                open(request, Intent(Settings.ACTION_SECURITY_SETTINGS))
+            }
+            "camera" -> if (cameraEvidenceEnabled) {
+                if (wizardPrefs.getBoolean("requested_camera", false) &&
+                    !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
+                ) openAppInfo() else {
+                    wizardPrefs.edit().putBoolean("requested_camera", true).commit()
+                    cameraRequest.launch(Manifest.permission.CAMERA)
+                }
+            } else startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_SECTION, SettingsActivity.SECTION_EVIDENCE))
+            "location" -> {
+                val requestedBefore = wizardPrefs.getBoolean("requested_location", false)
+                val permanentlyDenied = requestedBefore &&
+                    !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION) &&
+                    !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)
+                if (permanentlyDenied) openAppInfo() else {
+                    wizardPrefs.edit().putBoolean("requested_location", true).commit()
+                    locationRequest.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+                }
+            }
+            "bluetooth" -> if (a2Enabled && Build.VERSION.SDK_INT >= 31) {
+                if (wizardPrefs.getBoolean("requested_bluetooth", false) &&
+                    !shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT)
+                ) openAppInfo() else {
+                    wizardPrefs.edit().putBoolean("requested_bluetooth", true).commit()
+                    bluetoothRequest.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                }
+            } else startActivity(Intent(this, BluetoothCenterActivity::class.java))
+            "battery" -> if (Build.VERSION.SDK_INT >= 23) open(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")),
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            )
+            "install" -> if (Build.VERSION.SDK_INT >= 26) open(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")),
+                AndroidDeviceCompatibility.appInfoIntent(packageName)
+            )
+            "alarm_channel" -> open(
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, AlarmService.CHANNEL_ID),
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            )
+        }
+        render()
+    }
+
+    private fun open(primary: Intent, fallback: Intent? = null) {
+        AndroidDeviceCompatibility.open(this, primary, fallback)
+    }
+
+    private fun openAppInfo() = open(AndroidDeviceCompatibility.appInfoIntent(packageName))
+
+    private fun wizardTitle(id: String): String = when (id) {
+        "notifications" -> "App notifications"
+        "exact" -> "Alarms & reminders"
+        "fullscreen" -> "Full-screen alarm presentation"
+        "secure_lock" -> "Secure Android lock screen"
+        "admin" -> "Device Administrator"
+        else -> "Android access"
+    }
+
+    private fun wizardExplanation(id: String): String = when (id) {
+        "notifications" -> "Allow notifications so Android can show the persistent protection status and active-alarm recovery controls. The app does not read other apps' notifications."
+        "exact" -> "Allow Alarms & reminders so the single 10-second charger-removal countdown and its deadline recovery can be scheduled accurately. Android may delay fallback alarms if this access is denied."
+        "fullscreen" -> "Allow full-screen intent access so the original FSAA HTML presentation can open when the alarm activates. Audio and flash remain independent if Android denies this access."
+        "secure_lock" -> "Set a device PIN, pattern, or password in Android. The app relies on Android's own Keyguard and never receives the credential."
+        "admin" -> "Activate Device Administrator only if you want Automatic Screen Lock or failed device-credential event detection. Android displays the policy disclosure and you can deactivate it later."
+        else -> "Review the exact Android access required by this feature."
+    }
+
+    private fun wizardActionLabel(id: String): String = when (id) {
+        "notifications" -> "Grant / open notification settings"
+        "exact" -> "Open Alarms & reminders"
+        "fullscreen" -> "Open full-screen intent access"
+        "secure_lock" -> "Open Android screen-lock settings"
+        "admin" -> "Activate Device Administrator"
+        else -> "Open Android settings"
+    }
+
+    private fun statusColor(status: String, palette: ThemePalette): Int = when {
+        status.startsWith("GRANTED") -> palette.success
+        status.startsWith("DENIED") || status.startsWith("RESTRICTED") -> palette.warning
+        status.startsWith("UNAVAILABLE") || status.startsWith("NOT REQUIRED") || status.startsWith("OPTIONAL") -> palette.muted
+        else -> palette.primary
+    }
+
+    private fun card(palette: ThemePalette, content: LinearLayout.() -> Unit): MaterialCardView {
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            content()
+        }
+        return MaterialCardView(this).apply {
+            radius = dp(16).toFloat()
+            cardElevation = 0f
+            strokeWidth = dp(1)
+            strokeColor = palette.variant
+            setCardBackgroundColor(palette.surface)
+            addView(body)
+        }
+    }
+
+    private fun button(
+        label: String,
+        palette: ThemePalette,
+        outlined: Boolean = false,
+        click: () -> Unit
+    ) = MaterialButton(this).apply {
+        text = label
+        isAllCaps = false
+        minHeight = dp(48)
+        cornerRadius = dp(13)
+        backgroundTintList = android.content.res.ColorStateList.valueOf(
+            if (outlined) palette.surface else palette.primary
+        )
+        setTextColor(if (outlined) palette.text else palette.onPrimary)
+        strokeWidth = if (outlined) dp(1) else 0
+        strokeColor = android.content.res.ColorStateList.valueOf(palette.variant)
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        setOnClickListener { click() }
+    }
+
+    private fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setLineSpacing(dp(2).toFloat(), 1f)
+        }
+
+    private fun space(height: Int) = android.view.View(this).apply {
+        layoutParams = LinearLayout.LayoutParams(1, dp(height))
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        private const val PREFS = "my_permissions_wizard_v1"
+        private const val KEY_WIZARD_ACTIVE = "wizard_active"
+        private const val KEY_WIZARD_COMPLETED = "wizard_completed"
+        private const val KEY_WIZARD_SKIPPED = "wizard_skipped"
+        const val EXTRA_START_WIZARD = "start_my_permissions_wizard"
+
+        fun shouldLaunchFirstRunWizard(context: android.content.Context): Boolean =
+            !context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+                .getBoolean("first_run_shown", false)
+
+        fun markFirstRunWizardLaunched(context: android.content.Context) {
+            context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
+                .putBoolean("first_run_shown", true)
+                .putBoolean(KEY_WIZARD_ACTIVE, true)
+                .commit()
+        }
+    }
+}
