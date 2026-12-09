@@ -181,8 +181,12 @@ jobs:
           mkdir -p "$AUDIT_DIR"
           ./gradlew --write-verification-metadata sha256 :app:dependencies --configuration debugRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/debug-runtime.txt"
           ./gradlew --write-verification-metadata sha256 :app:dependencies --configuration releaseRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/release-runtime.txt"
+          ./gradlew --write-verification-metadata sha256 :app:dependencies --configuration testDebugRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/test-debug-runtime.txt"
+          ./gradlew --write-verification-metadata sha256 :app:dependencies --configuration androidTestRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/android-test-runtime.txt"
           test -s "$AUDIT_DIR/debug-runtime.txt"
           test -s "$AUDIT_DIR/release-runtime.txt"
+          test -s "$AUDIT_DIR/test-debug-runtime.txt"
+          test -s "$AUDIT_DIR/android-test-runtime.txt"
           test -s app/gradle.lockfile
           test -s gradle/verification-metadata.xml
           cp app/gradle.lockfile "$AUDIT_DIR/gradle.lockfile"
