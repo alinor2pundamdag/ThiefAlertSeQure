@@ -351,7 +351,7 @@ class SettingsActivity : FragmentActivity() {
             "Review and change notifications, alarm-channel importance, exact alarms, FSAA access, secure lock, Device Administrator, camera, Bluetooth, location, battery optimization, and OEM background settings in one place.") {
             startActivity(Intent(this, MyPermissionsActivity::class.java))
         }
-        val backgroundSystemHeading = text("BACKGROUND & DND", 11f, R.color.tas_primary, true)
+        val backgroundSystemHeading = text("DO NOT DISTURB", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_BACKGROUND_SYSTEM] = backgroundSystemHeading
         root.addView(backgroundSystemHeading)
         root.addView(space(6))
