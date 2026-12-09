@@ -300,7 +300,7 @@ class MyPermissionsActivity : FragmentActivity() {
         val alarmChannelStatus = when {
             alarmChannelImportance == null -> "UNKNOWN — created when alarm service first runs"
             alarmChannelImportance == NotificationManager.IMPORTANCE_NONE -> "DENIED — alarm channel blocked"
-            alarmChannelImportance < NotificationManager.IMPORTANCE_HIGH -> "RESTRICTED — channel importance is below HIGH; Android may suppress heads-up/full-screen presentation"
+            alarmChannelImportance != null && alarmChannelImportance < NotificationManager.IMPORTANCE_HIGH -> "RESTRICTED — channel importance is below HIGH; Android may suppress heads-up/full-screen presentation"
             else -> "GRANTED — alarm channel importance is HIGH or above"
         }
         val cameraStatus = when {
