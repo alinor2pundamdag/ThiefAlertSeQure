@@ -77,11 +77,13 @@ checks = {
     "FSAA presentation is suppressed when the owner disables it":
         "AlarmPresentationSettings.isFsaaEnabled(this)" in alarm
         and "AlarmPresentationSettings.isFsaaEnabled(this)" in fsaa,
-    "FSAA countdown is ten seconds and alarm outputs share its persisted deadline":
+    "FSAA HTML is launched full-screen at the shared ten-second deadline and outputs share that deadline":
         "ALARM_START_COUNTDOWN_MS = 10_000L" in presentation_policy
         and "remainingOutputDelayMs(state)" in alarm
-        and "presentationCountdown" in fsaa
-        and "blackoutView?.visibility = View.VISIBLE" in fsaa,
+        and "loadDataWithBaseURL(" in fsaa
+        and "FLAG_KEEP_SCREEN_ON" in fsaa
+        and "FLAG_FULLSCREEN" in fsaa
+        and "FSAA_NOTIFICATION_ID" in alarm,
     "successful owner authentication dispatches an explicit authenticated alarm-stop command":
         "AlarmService.stopAfterAuthenticatedDisarm(appContext)" in owner_auth
         and "ACTION_STOP_IF_AUTHENTICATED" in alarm
