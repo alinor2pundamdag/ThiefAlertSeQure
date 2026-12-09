@@ -66,9 +66,11 @@ internal class OwnerAuthenticationProof private constructor(
             context: Context,
             keyguardWasObservedLocked: Boolean
         ): OwnerAuthenticationProof? {
-            if (!keyguardWasObservedLocked) return null
             val keyguard = context.getSystemService(KeyguardManager::class.java)
-            if (keyguard.isKeyguardLocked || !keyguard.isDeviceSecure) return null
+            if (!OwnerAuthenticationProofPolicy.isObservedKeyguardUnlockEligible(
+                    keyguardWasObservedLocked, keyguard.isKeyguardLocked, keyguard.isDeviceSecure
+                )
+            ) return null
             return OwnerAuthenticationProof(
                 OwnerAuthenticationProofPolicy.SOURCE_KEYGUARD_UNLOCK_OBSERVED,
                 ProtectionClock.elapsedRealtime(),
@@ -93,6 +95,12 @@ internal object OwnerAuthenticationProofPolicy {
     const val SOURCE_DEVICE_CREDENTIAL = "android_device_credential"
     const val SOURCE_KEYGUARD_DISMISS_SUCCESS = "android_keyguard_dismiss_success"
     const val SOURCE_KEYGUARD_UNLOCK_OBSERVED = "android_keyguard_unlock_observed"
+
+    fun isObservedKeyguardUnlockEligible(
+        keyguardWasObservedLocked: Boolean,
+        keyguardIsCurrentlyLocked: Boolean,
+        secureDeviceCredentialConfigured: Boolean
+    ): Boolean = keyguardWasObservedLocked && !keyguardIsCurrentlyLocked && secureDeviceCredentialConfigured
 
     fun isValidProofSource(source: String, biometricMacProofSize: Int?): Boolean = when (source) {
         SOURCE_BIOMETRIC -> biometricMacProofSize == 32
