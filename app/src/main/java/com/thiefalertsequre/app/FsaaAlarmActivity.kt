@@ -15,6 +15,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceError
 import android.webkit.WebView
 import android.webkit.WebViewClient
 
@@ -86,6 +87,9 @@ class FsaaAlarmActivity : Activity() {
             finish()
             return
         }
+        getSharedPreferences(DIAGNOSTICS_PREFS, MODE_PRIVATE).edit()
+            .putLong(KEY_LAST_LAUNCH_ALARM_AT, ProtectionStore(this).read().changedAtEpochMs)
+            .commit()
         ContextCompat.registerReceiver(
             this,
             disablePresentationReceiver,
@@ -113,6 +117,32 @@ class FsaaAlarmActivity : Activity() {
                     view: WebView?,
                     request: WebResourceRequest?
                 ): Boolean = true
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    LocalTamperHistory.record(
+                        this@FsaaAlarmActivity,
+                        "fsaa_html_page_loaded",
+                        "Local FSAA HTML finished loading in WebView"
+                    )
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) {
+                        LocalTamperHistory.record(
+                            this@FsaaAlarmActivity,
+                            "fsaa_html_load_failed",
+                            "Local FSAA HTML WebView load failed; code=" +
+                                (error?.errorCode?.toString() ?: "unknown") +
+                                "; description=" + (error?.description?.toString() ?: "unknown")
+                        )
+                    }
+                }
             }
         }
         dashboardWebView = webView
@@ -134,8 +164,8 @@ class FsaaAlarmActivity : Activity() {
         keyguardObserved = getSystemService(KeyguardManager::class.java).isKeyguardLocked
         LocalTamperHistory.record(
             this,
-            "fsaa_presentation_shown",
-            "Full-screen HTML FSAA dashboard shown immediately at alarm activation; presentation remains active until owner authentication"
+            "fsaa_html_load_requested",
+            "Local full-screen HTML FSAA dashboard load requested; WebView completion is tracked separately"
         )
     }
 
@@ -334,6 +364,8 @@ class FsaaAlarmActivity : Activity() {
 
     companion object {
         const val ACTION_DISABLE_PRESENTATION = "com.thiefalertsequre.action.DISABLE_FSAA_PRESENTATION"
+        const val DIAGNOSTICS_PREFS = "fsaa_runtime_diagnostics_v1"
+        const val KEY_LAST_LAUNCH_ALARM_AT = "last_activity_launch_alarm_at"
     }
 
     @Deprecated("Back cannot dismiss an active anti-theft alarm presentation")
