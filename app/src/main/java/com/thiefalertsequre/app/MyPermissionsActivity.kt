@@ -123,7 +123,7 @@ class MyPermissionsActivity : FragmentActivity() {
         root.addView(text("RUNTIME PERMISSIONS, SPECIAL ACCESS & PLATFORM CAPABILITIES", 11f, palette.primary, true))
         root.addView(space(8))
         val accessSections = listOf(
-            "ALARM & NOTIFICATION ACCESS" to setOf("notifications", "alarm_channel", "exact", "fullscreen", "screen_wake", "dnd_access", "notification_access"),
+            "ALARM & NOTIFICATION ACCESS" to setOf("notifications", "alarm_channel", "exact", "fullscreen", "screen_wake", "oem_wake", "dnd_access", "notification_access"),
             "DEVICE AUTHENTICATION & LOCK" to setOf("secure_lock", "admin"),
             "OPTIONAL EVIDENCE & CONNECTIVITY" to setOf("camera", "camera_privacy", "location", "bluetooth"),
             "BACKGROUND & APP INSTALLATION" to setOf("battery", "oem_background", "install"),
