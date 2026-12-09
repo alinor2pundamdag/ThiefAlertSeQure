@@ -33,7 +33,6 @@ class SettingsDirectoryActivity : FragmentActivity() {
         Destination("Motion alert", "Independent motion trigger and sensitivity", "Protection", "settings", SettingsActivity.SECTION_MOTION),
         Destination("Battery alert", "Battery threshold notification and level", "Protection", "settings", SettingsActivity.SECTION_BATTERY),
         Destination("Bypass Charging", "Certified OEM support and state", "Protection", "settings", SettingsActivity.SECTION_BYPASS),
-        Destination("Background reliability", "Battery, OEM and app-launch controls", "Protection", "settings", SettingsActivity.SECTION_BACKGROUND),
         Destination("Device readiness", "Verified setup and capability summary", "Device", "settings", SettingsActivity.SECTION_DEVICES),
         Destination("Bluetooth center", "Trusted accessories and controller", "Device", "bluetooth"),
         Destination("Device intelligence", "Android, hardware and compatibility", "Device", "intelligence"),
