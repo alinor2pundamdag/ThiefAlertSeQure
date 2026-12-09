@@ -326,13 +326,12 @@ class AlarmService : Service() {
     }
 
     private fun hasAnyAlarmAudioEnabled(): Boolean =
-        AlarmSoundStore.isAlarmSoundEnabled(this) ||
-            (AlarmSoundStore.isSecondaryAlarmEnabled(this) &&
-                AlarmSoundStore.isReadable(this, AlarmSoundStore.ALERT))
+        AlarmSoundStore.isAlarmSoundEnabled(this) || secondaryPlayer != null
 
     private fun hasAnyEnabledAlarmOutput(): Boolean =
         AlarmPresentationSettings.isFsaaEnabled(this) ||
-            hasAnyAlarmAudioEnabled() ||
+            AlarmSoundStore.isAlarmSoundEnabled(this) ||
+            AlarmSoundStore.isSecondaryAlarmEnabled(this) ||
             AlarmFlashSettings.isEnabled(this) ||
             AlarmHapticsPolicy.isEnabled(this)
 
