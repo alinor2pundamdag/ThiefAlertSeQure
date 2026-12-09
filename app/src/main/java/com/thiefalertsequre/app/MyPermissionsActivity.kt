@@ -123,7 +123,7 @@ class MyPermissionsActivity : FragmentActivity() {
         root.addView(text("RUNTIME PERMISSIONS, SPECIAL ACCESS & PLATFORM CAPABILITIES", 11f, palette.primary, true))
         root.addView(space(8))
         val accessSections = listOf(
-            "ALARM & NOTIFICATION ACCESS" to setOf("notifications", "alarm_channel", "exact", "fullscreen", "screen_wake"),
+            "ALARM & NOTIFICATION ACCESS" to setOf("notifications", "alarm_channel", "exact", "fullscreen", "screen_wake", "dnd_access", "notification_access"),
             "DEVICE AUTHENTICATION & LOCK" to setOf("secure_lock", "admin"),
             "OPTIONAL EVIDENCE & CONNECTIVITY" to setOf("camera", "camera_privacy", "location", "bluetooth"),
             "BACKGROUND & APP INSTALLATION" to setOf("battery", "oem_background", "install"),
@@ -298,6 +298,12 @@ class MyPermissionsActivity : FragmentActivity() {
         val fullScreen = !fullScreenSupported || runCatching {
             getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
         }.getOrDefault(false)
+        val dndPolicyAccess: Boolean? = runCatching {
+            getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
+        }.getOrNull()
+        val notificationListenerAccess: Boolean? = runCatching {
+            packageName in NotificationManagerCompat.getEnabledListenerPackages(this)
+        }.getOrNull()
         val secureLock = runCatching { getSystemService(KeyguardManager::class.java).isDeviceSecure }.getOrDefault(false)
         val admin = isDeviceAdminActive()
         val batteryExempt = Build.VERSION.SDK_INT < 23 || runCatching {
@@ -407,6 +413,8 @@ class MyPermissionsActivity : FragmentActivity() {
             AccessRow("exact", "Alarms & reminders", "android.permission.SCHEDULE_EXACT_ALARM", "Precise charger-removal countdown and deadline recovery", exactStatus, "Android 12+ controls exact-alarm special access. If denied, the scheduler uses a fallback that can be delayed.", if (exactStatus.startsWith("DENIED")) "Open exact-alarm access" else null),
             AccessRow("fullscreen", "Full-screen intent access", "android.permission.USE_FULL_SCREEN_INTENT", "FSAA HTML lock-screen presentation", fullscreenStatus, "Android 14+ controls full-screen intent access separately. The app checks actual access and keeps alarm audio/flash independent.", if (fullscreenStatus.startsWith("DENIED")) "Open full-screen access" else null),
             AccessRow("screen_wake", "Lock-screen display & screen wake", "Activity.setShowWhenLocked(true) + Activity.setTurnScreenOn(true) / android:turnScreenOn", "Show FSAA over Keyguard and wake the display", "CONFIGURED — no separate Special Access permission exists for this Activity capability", "The FSAA Activity declares showWhenLocked and turnScreenOn in the manifest and reapplies the public Activity APIs at runtime. Android/OEM policy can still prevent the full-screen notification from launching the Activity; this row is not a user-grantable permission.", null),
+            AccessRow("dnd_access", "Do Not Disturb policy access", "NotificationManager.isNotificationPolicyAccessGranted()", "Not used — the app does not modify Android DND policy", when (dndPolicyAccess) { true -> "NOT REQUIRED — currently granted but unused"; false -> "NOT REQUIRED — not granted"; null -> "NOT VERIFIABLE — Android did not return the DND access state" }, "The alarm uses Android alarm audio attributes and does not change DND settings or claim DND policy access. Configure Android's allowed alarms if you want alarm audio to pass through DND; this app does not override your choice.", null),
+            AccessRow("notification_access", "Notification Access (notification listener)", "NotificationManagerCompat.getEnabledListenerPackages()", "Not used — the app does not read other apps' notifications", when (notificationListenerAccess) { true -> "NOT REQUIRED — currently enabled but unused"; false -> "NOT REQUIRED — not enabled"; null -> "NOT VERIFIABLE — Android did not return the listener state" }, "The app does not register a NotificationListenerService and does not need to inspect notifications from other apps.", null),
             AccessRow("secure_lock", "Secure device lock", "Android Keyguard credential (PIN / pattern / password)", "Native owner authentication and recovery", if (secureLock) "GRANTED" else "DENIED — configure a secure Android lock", "Android verifies the credential. ThiefAlertSeQure never reads or stores the PIN, pattern, password, or biometric template.", if (secureLock) null else "Open Android screen-lock settings"),
             AccessRow("admin", "Device Administrator", "DeviceAdminReceiver policies: force-lock, watch-login", "Automatic Screen Lock and failed device-credential event detection", adminStatus, "Owner activation is required. This is not Device Owner enrollment and does not grant kiosk privileges.", if (adminStatus.startsWith("DENIED")) "Activate Device Administrator" else null),
             AccessRow("camera", "Camera permission", "android.permission.CAMERA", "Optional encrypted front-camera evidence after authentication events", cameraStatus, "Only requested after you enable front-camera evidence. The CFA torch uses Android's torch API and does not need CAMERA permission.", if (!frontCamera || cameraGranted) null else if (cameraEvidenceEnabled) "Grant camera permission" else "Open photo-evidence settings"),
