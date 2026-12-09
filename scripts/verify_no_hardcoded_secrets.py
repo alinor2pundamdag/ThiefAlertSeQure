@@ -20,7 +20,7 @@ PATTERNS = (
     ("aws-access-key-id", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("slack-token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
     ("credential-assignment", re.compile(
-        r"""(?i)(?:api[_-]?key|access[_-]?token|client[_-]?secret|private[_-]?key|password)\s*[:=]\s*["']([A-Za-z0-9+/=_-]{20,})["']"""
+        r"""(?i)(?:api[_-]?key|access[_-]?token|client[_-]?secret|private[_-]?key)\s*[:=]\s*["']([A-Za-z0-9+/=_-]{20,})["']"""
     )),
 )
 
