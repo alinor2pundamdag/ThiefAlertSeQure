@@ -404,8 +404,12 @@ class SettingsActivity : FragmentActivity() {
         root.addView(space(6))
         addSystemSettingAction("Battery and background restrictions", "Background activity", "Review ThiefAlertSeQure battery usage and select Unrestricted / Allow background activity where available. Android 8+ applies background execution limits; Android 9+ adds stricter standby behavior; Android 12+ exposes additional battery controls; Android 13–15 may apply OEM restrictions. Keep the persistent protection notification enabled. No setting overrides Force stop.") { openBatterySettings() }
         addSystemSettingAction("Do Not Disturb settings", "Do Not Disturb", "Review DND mode, schedules, and permitted alarm interruptions. The alarm uses Android alarm audio usage, but DND policy, silent mode, and OEM behavior can still affect audible output. Allow alarms during DND if you require alarm audio to remain audible.") { openDndSettings() }
-        addSystemSettingAction("Android full-screen intent access (system permission)", "Full-screen intent permission",
-            "This permission is used for the fixed FSAA lock-screen presentation while the anti-theft alarm is active. On Android 14+, Android may deny access based on alarm/calling eligibility. If access is unavailable, the ongoing high-priority alarm notification and sound still operate; the countdown and native device-lock behavior remain independent.") { openFullScreenIntentSettings() }
+        if (AlarmPresentationSettings.isFsaaEnabled(this)) {
+            addSystemSettingAction("Android full-screen intent access (system permission)", "Full-screen intent permission",
+                "When FSAA is ON, Android 14+ may require separate full-screen intent access. If Android denies it, the ongoing alarm notification and independently enabled sound/flash still operate; the single countdown and optional device lock remain independent.") { openFullScreenIntentSettings() }
+        } else {
+            root.addView(text("FSAA is OFF. Full-screen intent access is not required until you enable FSAA in Alarm Display settings.", 12f, R.color.tas_muted, false))
+        }
         val securityHeading = text("SCREEN LOCK & DEVICE ADMIN", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_SECURITY] = securityHeading
         root.addView(securityHeading)
