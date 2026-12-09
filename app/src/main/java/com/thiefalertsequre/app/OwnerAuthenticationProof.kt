@@ -5,8 +5,9 @@ import android.content.Context
 import androidx.biometric.BiometricPrompt
 
 /**
- * Ephemeral proof emitted only after an Android credential callback or a
- * successful Keystore-backed BiometricPrompt operation. It is never persisted.
+ * Ephemeral proof emitted only after successful native Keyguard dismissal,
+ * Android credential callback, or Keystore-backed BiometricPrompt operation.
+ * It is never persisted.
  */
 internal class OwnerAuthenticationProof private constructor(
     internal val source: String,
