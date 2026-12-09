@@ -183,6 +183,7 @@ jobs:
           ./gradlew --write-verification-metadata sha256 :app:dependencies --configuration releaseRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/release-runtime.txt"
           ./gradlew --write-verification-metadata sha256 :app:dependencies --configuration debugUnitTestRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/test-debug-runtime.txt"
           ./gradlew --write-verification-metadata sha256 :app:dependencies --configuration debugAndroidTestRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/android-test-runtime.txt"
+          ./gradlew --write-verification-metadata sha256 :app:assembleDebug :app:assembleRelease --no-daemon --console=plain
           test -s "$AUDIT_DIR/debug-runtime.txt"
           test -s "$AUDIT_DIR/release-runtime.txt"
           test -s "$AUDIT_DIR/test-debug-runtime.txt"
@@ -203,6 +204,7 @@ jobs:
 
           python3 scripts/audit_dependency_licenses.py \
             --lockfile app/gradle.lockfile \
+            --verification-metadata gradle/verification-metadata.xml \
             --json-out "$AUDIT_DIR/dependency-licenses.json" \
             --csv-out "$AUDIT_DIR/dependency-licenses.csv" \
             --runtime-lockfile "$AUDIT_DIR/runtime/gradle.lockfile"
