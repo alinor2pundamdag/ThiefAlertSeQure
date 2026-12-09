@@ -264,7 +264,6 @@ class MyPermissionsActivity : FragmentActivity() {
     }
 
     private fun buildRows(): List<AccessRow> {
-        val notifications = notificationsAllowed()
         val exactSupported = Build.VERSION.SDK_INT >= 31
         val exact = !exactSupported || runCatching {
             getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
