@@ -34,56 +34,30 @@ def dump_ui() -> tuple[str, ET.Element | None]:
 
 
 def tap_node(root: ET.Element, patterns: tuple[str, ...]) -> bool:
-    # Accessibility trees contain parent nodes whose aggregated text includes
-    # child button labels. Never tap the first substring match: that can hit
-    # the center of the whole screen instead of the actual consent button.
-    candidates: list[tuple[int, int, int, int, int]] = []
+    # Parent accessibility nodes can aggregate child button labels. Choose
+    # the exact, clickable, smallest node rather than the first substring.
+    candidates: list[tuple[int, int, int, int, int, int, int]] = []
     for node in root.iter():
         label = " ".join((node.attrib.get("text", ""), node.attrib.get("content-desc", ""))).strip().lower()
         if not label:
             continue
-        matched = next((i for i, pattern in enumerate(patterns) if label == pattern), None)
-        if matched is None:
-            matched = next((i + len(patterns) for i, pattern in enumerate(patterns) if pattern in label), None)
-        if matched is None:
+        rank = next((i for i, pattern in enumerate(patterns) if label == pattern), None)
+        if rank is None:
+            rank = next((i + len(patterns) for i, pattern in enumerate(patterns) if pattern in label), None)
+        if rank is None:
             continue
         bounds = BOUNDS.fullmatch(node.attrib.get("bounds", ""))
         if not bounds:
             continue
         left, top, right, bottom = map(int, bounds.groups())
         area = max(0, right - left) * max(0, bottom - top)
-        clickable = node.attrib.get("clickable", "false").lower() == "true"
-        # Prefer exact, clickable, smallest matching nodes (the real button).
-        candidates.append((matched, 0 if clickable else 1, area, left, top))
-        if matched == 0 and clickable:
-            candidates[-1] += (right, bottom)
+        clickable_rank = 0 if node.attrib.get("clickable", "false").lower() == "true" else 1
+        candidates.append((rank, clickable_rank, area, left, top, right, bottom))
     if not candidates:
         return False
-    exact_rank, clickable_rank, _, left, top, *rest = min(candidates)
-    if rest:
-        right, bottom = rest
-    else:
-        # Recover bounds for the chosen candidate without relying on tree order.
-        chosen = None
-        for node in root.iter():
-            label = " ".join((node.attrib.get("text", ""), node.attrib.get("content-desc", ""))).strip().lower()
-            bounds = BOUNDS.fullmatch(node.attrib.get("bounds", ""))
-            if not bounds or not label:
-                continue
-            l, t, r, b = map(int, bounds.groups())
-            area = max(0, r - l) * max(0, b - t)
-            matched = next((i for i, pattern in enumerate(patterns) if label == pattern), None)
-            if matched is None:
-                matched = next((i + len(patterns) for i, pattern in enumerate(patterns) if pattern in label), None)
-            if (matched, 0 if node.attrib.get("clickable", "false").lower() == "true" else 1, area, l, t) == (exact_rank, clickable_rank, _, left, top):
-                chosen = (r, b)
-                break
-        if chosen is None:
-            return False
-        right, bottom = chosen
+    _, _, _, left, top, right, bottom = min(candidates)
     run("adb", "shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
     return True
-
 
 def main() -> None:
     run("adb", "wait-for-device")
