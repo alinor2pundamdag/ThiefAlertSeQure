@@ -150,12 +150,14 @@ if (
 main_activity = (APP / "MainActivity.kt").read_text(encoding="utf-8")
 if "device_credential_launch_failed" not in main_activity:
     errors.append("Device credential launch failures must be handled without terminating the active alarm")
+permissions_activity = (APP / "MyPermissionsActivity.kt").read_text(encoding="utf-8")
 if (
-    "requestFullScreenIntentAccess()" not in main_activity
-    or "Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT" not in main_activity
+    "fullScreenAccessGranted" not in main_activity
     or "Android has not granted full-screen notification access" not in main_activity
+    or "requestFullScreenIntentAccess()" in main_activity
+    or '"fullscreen" -> if (Build.VERSION.SDK_INT >= 34)' not in permissions_activity
 ):
-    errors.append("Owner-enabled FSAA must disclose Android full-screen access status and provide a guarded Settings route")
+    errors.append("FSAA access status must remain visible while all full-screen access requests are centralized in My Permissions")
 
 main_activity = (APP / "MainActivity.kt").read_text(encoding="utf-8")
 if "minHeight = dp(46)" in main_activity:
@@ -168,9 +170,7 @@ for screen in ("BluetoothCenterActivity.kt", "DeviceIntelligenceActivity.kt"):
 
 setup_activity = (APP / "SetupStatusActivity.kt").read_text(encoding="utf-8")
 for action_label in (
-    "Open exact-alarm access", "Open full-screen access",
-    "Review battery restrictions", "Open notification settings",
-    "Open Android screen-lock settings"
+    "Review in My Permissions", "Open Bluetooth settings"
 ):
     if action_label not in setup_activity:
         errors.append("Setup status action label missing or ambiguous: " + action_label)
@@ -278,14 +278,33 @@ if "scroll.smoothScrollTo(0, target.top)" in settings_activity:
 directory_source = (APP / "SettingsDirectoryActivity.kt").read_text(encoding="utf-8")
 for required in (
     "Main alarm audio", "Secondary alert audio", "Charger monitor",
-    "Motion alert", "Battery alert", "Notifications & channels",
-    "Alarm scheduling", "My Permissions", "Background & DND",
-    "Screen lock & admin", "Alarm volume"
+    "Motion alert", "Battery alert", "My Permissions",
+    "Background & DND", "Screen lock & admin", "Alarm volume"
 ):
     if required not in directory_source:
         errors.append("Settings directory missing focused destination: " + required)
 if "My Permissions" not in directory_source or "MyPermissionsActivity" not in directory_source:
     errors.append("Settings directory must expose the dedicated My Permissions page")
+for duplicate_destination in ("Notifications & channels", "Alarm scheduling", "Background reliability"):
+    if duplicate_destination in directory_source:
+        errors.append("Duplicate permission/special-access destination remains in Settings directory: " + duplicate_destination)
+if (
+    '"exact","notifications","alarm_channel","fullscreen","battery","oem_background","lock","bt_permission"->Intent(c,MyPermissionsActivity::class.java)' not in setup_snapshot
+    or "requestNotifications()" in settings_activity
+    or "requestDeviceAdministrator()" in settings_activity
+    or "requestExactAlarmAccess()" in settings_activity
+    or "requestFullScreenIntentAccess()" in settings_activity
+    or "requestExactAlarmAccess()" in main_activity
+    or "requestDeviceAdministrator()" in main_activity
+    or "Open My Permissions • all Android access" not in main_activity
+):
+    errors.append("Permission and special-access entry points must be centralized in My Permissions without duplicate Protect/Settings actions")
+if not all(label in permissions_activity for label in (
+    "ALARM & NOTIFICATION ACCESS", "DEVICE AUTHENTICATION & LOCK",
+    "OPTIONAL EVIDENCE & CONNECTIVITY", "BACKGROUND & APP INSTALLATION",
+    "PLATFORM LIMITATIONS"
+)):
+    errors.append("My Permissions must group access items by functional dependency")
 if '"alarm_channel"' not in wizard_policy or "alarmChannelReady" not in wizard_policy:
     errors.append("First-run permission wizard must verify HIGH alarm-channel importance")
 if "system_biometric_failures" not in permissions_activity:
