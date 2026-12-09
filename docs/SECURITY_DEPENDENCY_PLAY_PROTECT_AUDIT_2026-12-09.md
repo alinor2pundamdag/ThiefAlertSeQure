@@ -94,7 +94,7 @@ Versions read from root Gradle files, wrapper properties, and `app/build.gradle.
 | `androidx.documentfile:documentfile` | 1.0.1 | 1.1.0 | Re-test SAF evidence import/export. |
 | `com.google.android.material:material` | 1.12.0 | 1.14.0 | Update build toolchain first (AGP 8.11.1 / Gradle 8.13). |
 | `junit:junit` | 4.13.2 | 4.13.2 | Current. |
-| AndroidX Test runner/core/ext-junit/UIAutomator | 1.6.2 / 1.6.1 / 1.2.1 / 2.3.0 | Not fully re-resolved | Physical instrumentation configuration remains; no emulator job. |
+| AndroidX Test runner/core/ext-junit | 1.6.2 / 1.6.1 / 1.2.1 | Not fully re-resolved | Used by the read-only physical smoke suite; no UIAutomator dependency is needed. |
 
 ### Dependency audit gaps
 
@@ -116,7 +116,7 @@ Versions read from root Gradle files, wrapper properties, and `app/build.gradle.
 - Added Settings → My Permissions, live status refresh, exact settings destinations, a sequential first-run wizard, optional camera/Bluetooth steps only when those features are enabled, and NOT VERIFIABLE statuses for Play Protect/OEM controls.
 - Retained failed-auth evidence until encrypted photo save succeeds; FSAA checks pending evidence while visible over Keyguard.
 - Made async evidence metadata queue failures observable.
-- Removed the GitHub Android emulator workflow and emulator-specific runner scripts. Physical-device instrumentation sources/dependencies remain; CI and release preflight do not invoke instrumentation/emulator tasks.
+- Removed the GitHub Android emulator workflow and emulator-specific runner scripts. Added a read-only physical-device smoke suite that explicitly skips emulator fingerprints and never changes owner settings, permissions, volume, or services. CI and release preflight do not invoke instrumentation/emulator tasks.
 
 ## Acceptance gates still open
 
