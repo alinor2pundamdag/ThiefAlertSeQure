@@ -170,23 +170,11 @@ class SetupStatusActivity : FragmentActivity() {
             "monitor", "a2" -> runCatching { startActivity(intent) }.onFailure {
                 Toast.makeText(this, "Could not open the in-app destination: " + it.message, Toast.LENGTH_LONG).show()
             }
-            "exact" -> AndroidDeviceCompatibility.open(
-                this, intent, AndroidDeviceCompatibility.appInfoIntent(packageName)
+            "exact", "notifications", "alarm_channel", "fullscreen", "battery",
+            "oem_background", "lock", "bt_permission" -> startActivity(
+                Intent(this, MyPermissionsActivity::class.java)
             )
-            "fullscreen" -> AndroidDeviceCompatibility.open(
-                this, intent,
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-            )
-            "battery" -> AndroidDeviceCompatibility.open(
-                this, intent,
-                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
-                AndroidDeviceCompatibility.appInfoIntent(packageName)
-            )
-            "notifications" -> AndroidDeviceCompatibility.open(
-                this, intent, AndroidDeviceCompatibility.appInfoIntent(packageName)
-            )
-            "bt", "lock", "bt_permission" -> AndroidDeviceCompatibility.open(
+            "bt" -> AndroidDeviceCompatibility.open(
                 this, intent, Intent(Settings.ACTION_SETTINGS)
             )
             else -> AndroidDeviceCompatibility.open(this, intent)
