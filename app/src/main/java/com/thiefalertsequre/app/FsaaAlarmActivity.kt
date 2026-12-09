@@ -50,7 +50,23 @@ class FsaaAlarmActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!isAlarmActive() || !AlarmPresentationSettings.isFsaaEnabled(this)) {
+        val alarmActive = isAlarmActive()
+        val fsaaEnabled = AlarmPresentationSettings.isFsaaEnabled(this)
+        val keyguardLocked = runCatching {
+            getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        }.getOrDefault(false)
+        LocalTamperHistory.record(
+            this,
+            "fsaa_activity_launch_received",
+            "Fullscreen Activity launch received; alarm active=" + alarmActive +
+                "; FSAA enabled=" + fsaaEnabled + "; Keyguard locked=" + keyguardLocked
+        )
+        if (!alarmActive || !fsaaEnabled) {
+            LocalTamperHistory.record(
+                this,
+                "fsaa_activity_launch_rejected",
+                "Fullscreen Activity closed because alarmActive=" + alarmActive + " and fsaaEnabled=" + fsaaEnabled
+            )
             finish()
             return
         }
