@@ -42,24 +42,25 @@ object LocalEvidenceVault {
     /** Best-effort bounded background write; never blocks an alarm or receiver callback. */
     fun recordAsync(context: Context, event: String, detail: String = "") {
         val submittedGeneration = generation.get()
+        val safeEvent = LocalTamperHistoryPolicy.sanitizeEvent(event)
         try {
             writer.execute {
                 synchronized(this) {
                     if (generation.get() == submittedGeneration) {
-                        val saved = runCatching { record(context, event, detail) }.getOrDefault(false)
+                        val saved = runCatching { record(context, safeEvent, detail) }.getOrDefault(false)
                         if (!saved) {
                             droppedAsyncWrites.incrementAndGet()
-                            Log.w(TAG, "Encrypted evidence metadata write failed; event=$event")
+                            Log.w(TAG, "Encrypted evidence metadata write failed; event=$safeEvent")
                         }
                     }
                 }
             }
         } catch (_: RejectedExecutionException) {
             droppedAsyncWrites.incrementAndGet()
-            Log.w(TAG, "Encrypted evidence metadata queue is full; event=$event")
+            Log.w(TAG, "Encrypted evidence metadata queue is full; event=$safeEvent")
         } catch (_: RuntimeException) {
             droppedAsyncWrites.incrementAndGet()
-            Log.w(TAG, "Encrypted evidence metadata task could not be queued; event=$event")
+            Log.w(TAG, "Encrypted evidence metadata task could not be queued; event=$safeEvent")
         }
     }
 
