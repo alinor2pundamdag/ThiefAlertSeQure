@@ -4,6 +4,9 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.KeyguardManager
 import android.app.NotificationManager
+import android.app.SensorPrivacyManager
+import android.location.LocationManager
+import android.bluetooth.BluetoothAdapter
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
@@ -138,6 +141,15 @@ class MyPermissionsActivity : FragmentActivity() {
         }
 
         root.addView(card(palette) {
+            addView(text("GOOGLE PLAY PROTECT", 11f, palette.primary, true))
+            addView(space(5))
+            addView(text(
+                "Status: NOT VERIFIABLE from an ordinary third-party app. Check Google Play Store → profile → Play Protect → Scan. Keep Play Protect enabled; this app does not suppress, bypass, or alter its verdict.",
+                12f, palette.muted
+            ))
+        })
+        root.addView(space(8))
+        root.addView(card(palette) {
             addView(text("NOT REQUESTED BY THIS APP", 11f, palette.primary, true))
             addView(space(5))
             addView(text(
@@ -254,6 +266,12 @@ class MyPermissionsActivity : FragmentActivity() {
         }.getOrDefault(false)
         val frontCamera = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)
         val cameraGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val cameraToggleSupported = Build.VERSION.SDK_INT >= 31 && runCatching {
+            getSystemService(SensorPrivacyManager::class.java).supportsSensorToggle(SensorPrivacyManager.Sensors.CAMERA)
+        }.getOrDefault(false)
+        val locationServicesEnabled = Build.VERSION.SDK_INT < 28 || runCatching {
+            getSystemService(LocationManager::class.java).isLocationEnabled
+        }.getOrDefault(false)
         val locationCoarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val locationFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val locationGranted = locationCoarse || locationFine
@@ -261,6 +279,9 @@ class MyPermissionsActivity : FragmentActivity() {
             packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)
         val bluetoothGranted = Build.VERSION.SDK_INT < 31 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        val bluetoothRadioEnabled = runCatching {
+            BluetoothAdapter.getDefaultAdapter()?.isEnabled ?: false
+        }.getOrDefault(false)
         val installSupported = Build.VERSION.SDK_INT >= 26
         val installAllowed = !installSupported || runCatching { packageManager.canRequestPackageInstalls() }.getOrDefault(false)
         val alarmChannelImportance = runCatching {
@@ -277,15 +298,18 @@ class MyPermissionsActivity : FragmentActivity() {
             !cameraEvidenceEnabled -> "NOT REQUIRED — photo evidence feature OFF"
             else -> runtimeDeniedStatus(Manifest.permission.CAMERA, "camera")
         }
-        val locationStatus = if (locationGranted) {
-            if (locationFine) "GRANTED — precise location" else "GRANTED — approximate location"
-        } else {
-            "NOT REQUIRED — only for an owner-requested one-shot snapshot"
+        val locationStatus = when {
+            !locationGranted -> "NOT REQUIRED — only for an owner-requested one-shot snapshot"
+            !locationServicesEnabled -> "RESTRICTED — Android Location services are OFF"
+            locationFine -> "GRANTED — precise location; Location services ON"
+            else -> "GRANTED — approximate location; Location services ON"
         }
         val bluetoothStatus = when {
             !bluetoothSupported -> "UNAVAILABLE — no Bluetooth hardware reported"
             Build.VERSION.SDK_INT < 31 -> "GRANTED — legacy install-time Bluetooth permission"
-            bluetoothGranted && a2Enabled -> "GRANTED"
+            bluetoothGranted && a2Enabled && !bluetoothRadioEnabled -> "RESTRICTED — Bluetooth radio is OFF"
+            bluetoothGranted && a2Enabled -> "GRANTED — permission and Bluetooth radio ON"
+            bluetoothGranted && !bluetoothRadioEnabled -> "GRANTED — permission present; Bluetooth radio OFF; A2 feature currently OFF"
             bluetoothGranted -> "GRANTED — A2 feature currently OFF"
             !a2Enabled -> "NOT REQUIRED — trusted Bluetooth feature OFF"
             else -> runtimeDeniedStatus(Manifest.permission.BLUETOOTH_CONNECT, "bluetooth")
@@ -330,7 +354,9 @@ class MyPermissionsActivity : FragmentActivity() {
             AccessRow("secure_lock", "Secure device lock", "Android Keyguard credential (PIN / pattern / password)", "Native owner authentication and recovery", if (secureLock) "GRANTED" else "DENIED — configure a secure Android lock", "Android verifies the credential. ThiefAlertSeQure never reads or stores the PIN, pattern, password, or biometric template.", if (secureLock) null else "Open Android screen-lock settings"),
             AccessRow("admin", "Device Administrator", "DeviceAdminReceiver policies: force-lock, watch-login", "Automatic Screen Lock and failed device-credential event detection", adminStatus, "Owner activation is required. This is not Device Owner enrollment and does not grant kiosk privileges.", if (adminStatus.startsWith("DENIED")) "Activate Device Administrator" else null),
             AccessRow("camera", "Camera permission", "android.permission.CAMERA", "Optional encrypted front-camera evidence after authentication events", cameraStatus, "Only requested after you enable front-camera evidence. The CFA torch uses Android's torch API and does not need CAMERA permission.", if (!frontCamera || cameraGranted) null else if (cameraEvidenceEnabled) "Grant camera permission" else "Open photo-evidence settings"),
+            AccessRow("camera_privacy", "Device-wide camera privacy toggle", "Android SensorPrivacyManager camera toggle", "System privacy control that can block all camera access", if (cameraToggleSupported) "NOT VERIFIABLE — Android reports the toggle exists but does not expose its current state to ordinary apps" else "UNAVAILABLE — no public camera privacy toggle reported", "If a capture is blocked despite CAMERA permission being granted, check Quick Settings → Camera access. Android can provide a blank camera feed when the device-wide toggle is OFF.", if (cameraToggleSupported) "Open Android privacy settings" else null),
             AccessRow("location", "Location permission", "android.permission.ACCESS_COARSE_LOCATION / ACCESS_FINE_LOCATION", "Optional owner-requested one-shot evidence location", locationStatus, "No background location or tracking. The app requests a single bounded location fix only after you explicitly ask for it.", if (locationGranted) null else "Grant one-shot location access"),
+            AccessRow("oem_background", "Manufacturer background restrictions", "OEM App launch / battery manager setting", "Background monitor reliability on OEM firmware", "NOT VERIFIABLE — Android exposes no universal API for vendor auto-start controls", AndroidDeviceCompatibility.backgroundSettingsGuide(Build.MANUFACTURER, Build.BRAND), "Open manufacturer settings guidance"),
             AccessRow("bluetooth", "Nearby devices / Bluetooth Connect", "android.permission.BLUETOOTH_CONNECT", "Optional trusted Bluetooth separation alert", bluetoothStatus, "Android 12+ requires Connect at runtime when you select a paired accessory. No Bluetooth Scan or location permission is requested.", if (!bluetoothSupported || bluetoothGranted) null else if (a2Enabled) "Grant Bluetooth Connect" else "Open Bluetooth feature settings"),
             AccessRow("battery", "Battery optimization exemption", "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "Optional background reliability recommendation", batteryStatus, "This is optional and may increase battery use. It cannot override Force stop or manufacturer-specific power controls.", if (Build.VERSION.SDK_INT < 23 || batteryExempt) null else "Review battery optimization"),
             AccessRow("install", "Install unknown apps", "android.permission.REQUEST_INSTALL_PACKAGES", "Manual owner-initiated official GitHub APK update", installStatus, "Only needed when you choose to install an update from this app. It does not install silently; Android's package installer still requires owner confirmation.", if (!installSupported || installAllowed) null else "Open install-source access"),
@@ -349,6 +375,9 @@ class MyPermissionsActivity : FragmentActivity() {
             !shouldShowRequestPermissionRationale(permission)
         return if (restricted) "RESTRICTED — Android may require App info to re-enable" else "DENIED — permission not granted"
     }
+
+    private fun locationServicesAreOff(): Boolean = Build.VERSION.SDK_INT >= 28 &&
+        runCatching { !getSystemService(LocationManager::class.java).isLocationEnabled }.getOrDefault(false)
 
     private fun isDeviceAdminActive(): Boolean = runCatching {
         getSystemService(DevicePolicyManager::class.java)
@@ -396,7 +425,15 @@ class MyPermissionsActivity : FragmentActivity() {
                     cameraRequest.launch(Manifest.permission.CAMERA)
                 }
             } else startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_SECTION, SettingsActivity.SECTION_EVIDENCE))
+            "camera_privacy" -> open(Intent(Settings.ACTION_PRIVACY_SETTINGS), Intent(Settings.ACTION_SETTINGS))
+            "oem_background" -> open(
+                AndroidDeviceCompatibility.launchControlSettingsIntent(Build.MANUFACTURER, Build.BRAND, packageName),
+                Intent(Settings.ACTION_SETTINGS)
+            )
             "location" -> {
+                if (locationServicesAreOff()) {
+                    open(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                } else {
                 val requestedBefore = wizardPrefs.getBoolean("requested_location", false)
                 val permanentlyDenied = requestedBefore &&
                     !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION) &&
@@ -404,6 +441,7 @@ class MyPermissionsActivity : FragmentActivity() {
                 if (permanentlyDenied) openAppInfo() else {
                     wizardPrefs.edit().putBoolean("requested_location", true).commit()
                     locationRequest.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+                }
                 }
             }
             "bluetooth" -> if (a2Enabled && Build.VERSION.SDK_INT >= 31) {
