@@ -79,7 +79,10 @@ checks = {
     "FSAA presentation is suppressed when the owner disables it":
         "AlarmPresentationSettings.isFsaaEnabled(this)" in alarm
         and "AlarmPresentationSettings.isFsaaEnabled(this)" in fsaa
-        and "cancel(FSAA_NOTIFICATION_ID)" in alarm
+        and "cancel(LEGACY_FSAA_NOTIFICATION_ID)" in alarm
+        and "private const val LEGACY_FSAA_NOTIFICATION_ID = 43" in alarm
+        and "setVisibility(" in alarm
+        and "NotificationCompat.VISIBILITY_SECRET" in alarm
         and "finish()" in fsaa.split("override fun onResume()", 1)[1].split("private fun applyAlarmPresentationWindow", 1)[0],
     "native Keyguard dismissal through either FSAA callback or external system unlock disarms without a second prompt":
         "OwnerAuthenticationProof.fromKeyguardDismissSuccess(this@FsaaAlarmActivity)" in fsaa
@@ -98,14 +101,18 @@ checks = {
         and "ALARM_START_COUNTDOWN_MS" not in presentation_policy
         and "KEY_PRESENTATION_START_AT_EPOCH_MS" not in alarm
         and "startAlarmOutputsImmediately()" in alarm
-        and "notify(FSAA_NOTIFICATION_ID, notification(launchFsaa = true))" in alarm
+        and "startForeground(NOTIFICATION_ID, notification(launchFsaa = true))" in alarm
+        and "private const val NOTIFICATION_ID = 42" in alarm
+        and "private const val LEGACY_FSAA_NOTIFICATION_ID = 43" in alarm
+        and "cancel(LEGACY_FSAA_NOTIFICATION_ID)" in alarm
+        and "notify(FSAA_NOTIFICATION_ID" not in alarm
+        and "setOnlyAlertOnce(true)" in alarm
         and alarm.index("lockDeviceIfAdminEnabled(alarmStartedAt)") < alarm.index("startAlarmOutputsImmediately()", alarm.index("lockDeviceIfAdminEnabled(alarmStartedAt)"))
         and "loadDataWithBaseURL(" in fsaa
         and "FLAG_KEEP_SCREEN_ON" in fsaa
         and "FLAG_FULLSCREEN" in fsaa
         and "brightness.screenBrightness = 1.0f" in fsaa
-        and 'assets.open("fsaa_alarm_dashboard.html")' in fsaa
-        and "FSAA_NOTIFICATION_ID" in alarm,
+        and 'assets.open("fsaa_alarm_dashboard.html")' in fsaa,
     "successful owner authentication dispatches an explicit authenticated alarm-stop command":
         "AlarmService.stopAfterAuthenticatedDisarm(appContext)" in owner_auth
         and "ACTION_STOP_IF_AUTHENTICATED" in alarm
