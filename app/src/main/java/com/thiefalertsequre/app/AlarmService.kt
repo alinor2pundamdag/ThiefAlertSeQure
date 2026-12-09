@@ -665,10 +665,10 @@ class AlarmService : Service() {
             .setOngoing(true)
             .setAutoCancel(false)
             // The monitor's foreground notification already exists before alarm activation.
-            // Allow the alarm-state update to alert SystemUI so it can dispatch the FSI;
-            // keep that update silent to avoid a second notification sound/vibration.
+            // Do not mark the FSAA transition as "only alert once": SystemUI must
+            // evaluate its Full-Screen Intent when the alarm state is first latched.
+            // The alarm channel itself is created without notification sound.
             .setOnlyAlertOnce(!launchFsaa)
-            .setSilent(launchFsaa)
             .setVisibility(
                 if (AlarmPresentationSettings.isFsaaEnabled(this)) {
                     NotificationCompat.VISIBILITY_SECRET
