@@ -331,6 +331,7 @@ class DeviceIntelligenceActivity : FragmentActivity() {
         ))
         val storeIntegrity = protectionStore.integritySnapshot()
         val evidenceIntegrity = LocalEvidenceVault.verifyIntegrity(this)
+        val droppedEvidenceWrites = LocalEvidenceVault.droppedAsyncWriteCount()
         val cameraEvidenceIntegrity = runCatching { CameraEvidenceVault.verifyIntegrity(this) }.getOrDefault(false)
         val cameraEvidenceEnabled = CameraEvidenceCapture.isEnabled(this)
         val cameraPermissionGranted = checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -339,6 +340,7 @@ class DeviceIntelligenceActivity : FragmentActivity() {
             IntegritySignal("Protection state storage", if (storeIntegrity.protectionStateHealthy) IntegrityStatus.VERIFIED else IntegrityStatus.FAILED, 3),
             IntegritySignal("Owner-authentication throttle storage", if (storeIntegrity.authenticationThrottleHealthy) IntegrityStatus.VERIFIED else IntegrityStatus.FAILED, 2),
             IntegritySignal("Encrypted evidence vault", if (evidenceIntegrity) IntegrityStatus.VERIFIED else IntegrityStatus.FAILED, 2),
+            IntegritySignal("Async evidence metadata queue", if (droppedEvidenceWrites == 0L) IntegrityStatus.VERIFIED else IntegrityStatus.FAILED, 1),
             IntegritySignal("Encrypted front-camera photo vault", if (cameraEvidenceIntegrity) IntegrityStatus.VERIFIED else IntegrityStatus.FAILED, 1),
             IntegritySignal(
                 "Protection monitor runtime",
@@ -400,6 +402,7 @@ class DeviceIntelligenceActivity : FragmentActivity() {
             "Primary alarm → latched protection state + Android alarm audio; optional secondary audio and haptics have independent controls",
             "Flash alert → camera torch hardware + Android torch service + thermal availability: $flashDependency",
             "Evidence vault → Android Keystore AES-GCM + local storage + integrity-checked records: ${if (evidenceIntegrity) "OPERATIONAL" else "FAILED"}",
+            "Async evidence metadata writes rejected/failed since process start: $droppedEvidenceWrites",
             "GPS evidence → explicit owner action + coarse/fine location permission + one-shot provider fix: $gpsDependency",
             "Managed hardening → Device Owner enrollment + Lock Task policy: ${if (ManagedProtectionController.isDeviceOwner(this)) "DEVICE OWNER PRESENT" else "OPTIONAL / NOT ENROLLED"}",
             "Front-camera photo evidence → explicit opt-in + CAMERA permission + successful owner authentication + visible Activity + encrypted local vault: $cameraDependency"
@@ -567,6 +570,7 @@ class DeviceIntelligenceActivity : FragmentActivity() {
                 put("protectionStateStoreHealthy", storeIntegrity.protectionStateHealthy)
                 put("authenticationThrottleHealthy", storeIntegrity.authenticationThrottleHealthy)
                 put("evidenceVaultIntegrityHealthy", evidenceIntegrity)
+                put("droppedAsyncEvidenceWritesSinceProcessStart", LocalEvidenceVault.droppedAsyncWriteCount())
                 put("cameraEvidenceVaultIntegrityHealthy", cameraEvidenceIntegrity)
                 put("cameraEvidenceEnabledByOwner", cameraEvidenceEnabled)
                 put("cameraPermissionGranted", cameraPermissionGranted)
