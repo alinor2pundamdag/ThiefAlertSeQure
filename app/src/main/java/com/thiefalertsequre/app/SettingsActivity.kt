@@ -382,42 +382,30 @@ class SettingsActivity : FragmentActivity() {
         sectionAnchors[SECTION_SYSTEM] = moreHeading
         root.addView(moreHeading)
         root.addView(space(10))
-        val notificationsHeading = text("NOTIFICATIONS & CHANNELS", 11f, R.color.tas_primary, true)
-        sectionAnchors[SECTION_NOTIFICATIONS] = notificationsHeading
-        root.addView(notificationsHeading)
+        val permissionsHeading = text("ANDROID PERMISSIONS & SPECIAL ACCESS", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_NOTIFICATIONS] = permissionsHeading
+        sectionAnchors[SECTION_ALARM_ACCESS] = permissionsHeading
+        sectionAnchors[SECTION_APP_PERMISSIONS] = permissionsHeading
+        root.addView(permissionsHeading)
         root.addView(space(6))
-        addSystemSettingAction("Grant notifications permission", "Notifications", "Android 13 (API 33)+ asks for notification permission at runtime. If denied, open App info → Notifications and enable it. Android 8–12 uses per-app notification controls without this runtime prompt. Verify the Anti-theft alarm channel is enabled and allowed to appear on the lock screen.") { requestNotifications() }
-        val alarmAccessHeading = text("ALARM SCHEDULING", 11f, R.color.tas_primary, true)
-        sectionAnchors[SECTION_ALARM_ACCESS] = alarmAccessHeading
-        root.addView(alarmAccessHeading)
+        root.addView(text(
+            "All Android grants and system-controlled access are managed in My Permissions. This avoids duplicate permission requests and keeps live status, explanations, and Android destinations together.",
+            13f, R.color.tas_muted
+        ))
         root.addView(space(6))
-        addSystemSettingAction("Alarms & reminders / exact alarm access", "Exact alarms", "Android 12 (API 31)+ exposes special Alarms & reminders access. Allow ThiefAlertSeQure if listed. Android 8–11 does not expose this special access. Without it, countdown delivery may use fallback scheduling and can be delayed.") { openExactAlarmSettings() }
-        val appPermissionsHeading = text("APP PERMISSIONS", 11f, R.color.tas_primary, true)
-        sectionAnchors[SECTION_APP_PERMISSIONS] = appPermissionsHeading
-        root.addView(appPermissionsHeading)
-        root.addView(space(6))
-        addSystemSettingAction("All app permissions and app information", "App permissions", "Open App info → Permissions and review only permissions requested by this build. The local charger-alarm core does not need contacts, microphone, or SMS. Optional CAMERA permission is requested only after you explicitly enable front-camera photo evidence; photos may be attempted after failed in-app BiometricPrompt matches while the app is visibly resumed and after successful owner authentication; incorrect device PIN/pattern/password attempts are queued through Device Admin watch-login and captured only after the app becomes visible again. Android shows its camera privacy indicator. The optional flashlight uses Android's torch API without opening the camera and does not capture images. Optional coarse/fine location permission is requested only after you explicitly choose a one-shot location snapshot; no background tracking is used. The optional trusted Bluetooth separation alert requests Bluetooth Connect access only when you choose a paired device; it does not scan for nearby devices. Internet access is used only when you manually check for official GitHub updates; the app does not upload protection data. Do not grant unrelated permissions.") { openAppInfo() }
-        addSystemSettingAction("App notification channels and settings", "App notifications", "This opens ThiefAlertSeQure's own notification settings. Enable app notifications and the Anti-theft alarm channel. Android 8+ uses channels; Android 13+ also requires app-level notification permission.") { open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
+        addSystemSettingAction("Open My Permissions", "Centralized Android access",
+            "Review and change notifications, alarm-channel importance, exact alarms, FSAA access, secure lock, Device Administrator, camera, Bluetooth, location, battery optimization, and OEM background settings in one place.") {
+            startActivity(Intent(this, MyPermissionsActivity::class.java))
+        }
         val backgroundSystemHeading = text("BACKGROUND & DND", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_BACKGROUND_SYSTEM] = backgroundSystemHeading
         root.addView(backgroundSystemHeading)
         root.addView(space(6))
-        addSystemSettingAction("Battery and background restrictions", "Background activity", "Review ThiefAlertSeQure battery usage and select Unrestricted / Allow background activity where available. Android 8+ applies background execution limits; Android 9+ adds stricter standby behavior; Android 12+ exposes additional battery controls; Android 13–15 may apply OEM restrictions. Keep the persistent protection notification enabled. No setting overrides Force stop.") { openBatterySettings() }
         addSystemSettingAction("Do Not Disturb settings", "Do Not Disturb", "Review DND mode, schedules, and permitted alarm interruptions. The alarm uses Android alarm audio usage, but DND policy, silent mode, and OEM behavior can still affect audible output. Allow alarms during DND if you require alarm audio to remain audible.") { openDndSettings() }
-        if (AlarmPresentationSettings.isFsaaEnabled(this)) {
-            addSystemSettingAction("Android full-screen intent access (system permission)", "Full-screen intent permission",
-                "When FSAA is ON, Android 14+ may require separate full-screen intent access. If Android denies it, the ongoing alarm notification and independently enabled sound/flash still operate; the single countdown and optional device lock remain independent.") { openFullScreenIntentSettings() }
-        } else {
-            root.addView(text("FSAA is OFF. Full-screen intent access is not required until you enable FSAA in Alarm Display settings.", 12f, getColor(R.color.tas_muted), false))
-        }
         val securityHeading = text("SCREEN LOCK & DEVICE ADMIN", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_SECURITY] = securityHeading
         root.addView(securityHeading)
         root.addView(space(6))
-        addSystemSettingAction("Secure lock screen settings", "Secure device lock",
-            "Set a PIN, pattern, or password in Android Security settings. ThiefAlertSeQure can request the keyguard through the optional active Device Administrator, but it cannot create or read your credential. Keep a secure screen lock configured for owner authentication.") { open(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
-        addSystemSettingAction("Enable automatic alarm screen lock", "Device Administrator",
-            "This opens Android's explicit Device Administrator consent screen. Activate ThiefAlertSeQure only if you want it to call lockNow() when the theft alarm starts. Android may show a warning because the app can lock the screen. You can deactivate it later in Android Security settings. This is not Device Owner enrollment and does not provide kiosk-level control.") { requestDeviceAdministrator() }
         root.addView(space(8))
         root.addView(text("Automatic screen lock", 14f, R.color.tas_text, true))
         root.addView(text("When enabled, the device is locked as the alarm begins. This is separate from FSAA presentation. Android Device Administrator activation is also required.", 13f, R.color.tas_muted))
