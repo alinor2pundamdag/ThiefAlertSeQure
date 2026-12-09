@@ -36,6 +36,9 @@ for plugin in ("com.android.application", "org.jetbrains.kotlin.android"):
     if not re.search(pattern, root_build):
         errors.append(f"Plugin {plugin} must have an exact pinned version in build.gradle.kts")
 
+if 'id("org.jetbrains.kotlin.android") version "2.4.20" apply false' not in root_build:
+    errors.append("Kotlin Gradle Plugin 2.4.20 is required to avoid the audited unsafe build-cache deserialization advisory")
+
 dependency_pattern = re.compile(
     r'\b(?:implementation|api|compileOnly|runtimeOnly|testImplementation|androidTestImplementation|'
     r'debugImplementation|releaseImplementation)\("([^"]+)"\)'
