@@ -162,8 +162,43 @@ class AndroidDeviceCompatibilityTest {
         assertEquals(SetupState.UNKNOWN, OemBackgroundSetupPolicy.evaluate("HUAWEI", "HUAWEI")?.state)
     }
 
-    @Test fun nonHonorDevicesDoNotReceiveHonorOnlySetupItem() {
-        assertEquals(null, OemBackgroundSetupPolicy.evaluate("Google", "Pixel"))
+    @Test fun everyOemFamilyReceivesAnHonestBackgroundCompatibilityStatus() {
+        val cases = listOf(
+            "Samsung" to "Samsung",
+            "HONOR" to "HONOR",
+            "Huawei" to "Huawei",
+            "Xiaomi" to "Redmi",
+            "OPPO" to "OPPO",
+            "realme" to "realme",
+            "OnePlus" to "OnePlus",
+            "vivo" to "vivo",
+            "iQOO" to "iQOO",
+            "Google" to "Pixel",
+            "Motorola" to "moto",
+            "ASUS" to "ASUS",
+            "Sony" to "Xperia",
+            "Nothing" to "Nothing",
+            "TECNO" to "TECNO",
+            "Infinix" to "Infinix",
+            "ZTE" to "nubia",
+            "Lenovo" to "Lenovo",
+            "ExampleOEM" to "Example"
+        )
+        cases.forEach { (manufacturer, brand) ->
+            val item = OemBackgroundSetupPolicy.evaluate(manufacturer, brand)
+            assertEquals("oem_background", item.id)
+            assertTrue(item.title.contains(AndroidDeviceCompatibility.familyLabel(manufacturer, brand)))
+            assertTrue(item.detail.contains("background", ignoreCase = true))
+            if (AndroidDeviceCompatibility.family(manufacturer, brand) in setOf(
+                    AndroidDeviceCompatibility.Family.GOOGLE_PIXEL,
+                    AndroidDeviceCompatibility.Family.MOTOROLA
+                )
+            ) {
+                assertEquals(SetupState.NEUTRAL, item.state)
+            } else {
+                assertEquals(SetupState.UNKNOWN, item.state)
+            }
+        }
     }
 
     @Test fun HONORSetupSummaryRetainsAllTenReadinessItems() {
