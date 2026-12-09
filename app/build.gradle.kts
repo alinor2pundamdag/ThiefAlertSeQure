@@ -17,6 +17,7 @@ android {
     namespace = "com.thiefalertsequre.app"
     compileSdk = 36
     defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         applicationId = "com.thiefalertsequre.app"
         minSdk = 26
         targetSdk = 36
@@ -62,6 +63,8 @@ android {
     kotlinOptions { jvmTarget = "17" }
     androidResources { noCompress += "opus" }
     testOptions {
+        // Instrumentation remains available for a physical owner device; no emulator job is configured.
+        testBuildType = "debug"
         unitTests.isReturnDefaultValues = true
     }
 }
@@ -84,5 +87,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("com.google.android.material:material:1.12.0")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     testImplementation("junit:junit:4.13.2")
 }
