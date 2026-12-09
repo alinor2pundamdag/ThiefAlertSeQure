@@ -265,8 +265,6 @@ class SettingsActivity : FragmentActivity() {
                 "FSAA PRESENTATION: ACTIVE • the HTML page finished loading for this alarm"
             activeAlarmAt > 0L && fsaaDiagnostics.getLong(FsaaAlarmActivity.KEY_LAST_HTML_LOAD_FAILED_ALARM_AT, 0L) == activeAlarmAt ->
                 "FSAA PRESENTATION: FAILED • Activity launched but the HTML page failed to load; inspect Security History"
-            activeAlarmAt > 0L && fsaaDiagnostics.getLong(FsaaAlarmActivity.KEY_LAST_LAUNCH_NOT_OBSERVED_ALARM_AT, 0L) == activeAlarmAt ->
-                "FSAA PRESENTATION: FAILED • Android did not deliver the Activity while the screen was locked/off; inspect Security History"
             activeAlarmAt > 0L && fsaaDiagnostics.getLong(FsaaAlarmActivity.KEY_LAST_LAUNCH_ALARM_AT, 0L) == activeAlarmAt ->
                 "FSAA PRESENTATION: LAUNCHED • Activity received; waiting for the HTML page to finish loading"
             activeAlarmAt > 0L && fsaaDiagnostics.getLong(FsaaAlarmActivity.KEY_LAST_NOTIFICATION_FAILED_ALARM_AT, 0L) == activeAlarmAt ->
@@ -275,6 +273,8 @@ class SettingsActivity : FragmentActivity() {
                 if (!appNotificationsEnabled) "FSAA PRESENTATION: ON BUT BLOCKED • enable app notifications in Android Settings"
                 else if (!fullScreenAccessGranted) "FSAA PRESENTATION: ON BUT BLOCKED • grant Full-screen intent access in Android Settings"
                 else "FSAA PRESENTATION: ON BUT BLOCKED • set the Anti-theft alarm channel to HIGH importance"
+            activeAlarmAt > 0L && fsaaDiagnostics.getLong(FsaaAlarmActivity.KEY_LAST_LAUNCH_NOT_OBSERVED_ALARM_AT, 0L) == activeAlarmAt ->
+                "FSAA PRESENTATION: FAILED • Android did not deliver the Activity while the screen was locked/off; inspect Security History"
             activeAlarmAt > 0L && fsaaDiagnostics.getLong(FsaaAlarmActivity.KEY_LAST_NOTIFICATION_POSTED_ALARM_AT, 0L) == activeAlarmAt ->
                 "FSAA PRESENTATION: POSTED • Full-screen notification sent; Activity launch is not yet confirmed"
             activeAlarmAt > 0L -> "FSAA PRESENTATION: NOT DISPATCHED • alarm is active but no FSAA notification post is confirmed"
