@@ -30,7 +30,7 @@ object NotificationSetupStatusPolicy {
                 SetupState.ACTION_REQUIRED,
                 "Android reports that the alarm notification channel is blocked."
             )
-            importance < NotificationManager.IMPORTANCE_HIGH -> SetupItem(
+            importance != null && importance < NotificationManager.IMPORTANCE_HIGH -> SetupItem(
                 "alarm_channel",
                 "Alarm notification channel",
                 SetupState.ACTION_REQUIRED,
