@@ -619,8 +619,29 @@ class AlarmService : Service() {
             this, 42, openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val notificationManager = getSystemService(NotificationManager::class.java)
         val fullScreenAccessGranted = Build.VERSION.SDK_INT < 34 ||
-            getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+            runCatching { notificationManager.canUseFullScreenIntent() }.getOrDefault(false)
+        val alarmChannelImportance = if (Build.VERSION.SDK_INT >= 26) {
+            runCatching { notificationManager.getNotificationChannel(channelId)?.importance }.getOrNull()
+        } else {
+            NotificationManager.IMPORTANCE_HIGH
+        }
+        val fsaaEnabled = AlarmPresentationSettings.isFsaaEnabled(this)
+        val fullScreenIntentEligible = launchFsaa && fsaaEnabled &&
+            fullScreenAccessGranted &&
+            (Build.VERSION.SDK_INT < 26 ||
+                (alarmChannelImportance != null && alarmChannelImportance >= NotificationManager.IMPORTANCE_HIGH))
+        if (launchFsaa) {
+            LocalTamperHistory.record(
+                this,
+                "fsaa_full_screen_intent_preflight",
+                "FSAA enabled=" + fsaaEnabled + "; Android API=" + Build.VERSION.SDK_INT +
+                    "; full-screen access=" + fullScreenAccessGranted +
+                    "; alarm channel importance=" + (alarmChannelImportance?.toString() ?: "unknown") +
+                    "; FSI eligible=" + fullScreenIntentEligible
+            )
+        }
         val fsaaIntent = Intent(this, FsaaAlarmActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -643,7 +664,11 @@ class AlarmService : Service() {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setOnlyAlertOnce(true)
+            // The monitor's foreground notification already exists before alarm activation.
+            // Allow the alarm-state update to alert SystemUI so it can dispatch the FSI;
+            // keep that update silent to avoid a second notification sound/vibration.
+            .setOnlyAlertOnce(!launchFsaa)
+            .setSilent(launchFsaa)
             .setVisibility(
                 if (AlarmPresentationSettings.isFsaaEnabled(this)) {
                     NotificationCompat.VISIBILITY_SECRET
@@ -651,7 +676,7 @@ class AlarmService : Service() {
                     NotificationCompat.VISIBILITY_PUBLIC
                 }
             )
-        if (launchFsaa && AlarmPresentationSettings.isFsaaEnabled(this) &&
+        if (fullScreenIntentEligible &&
             AlarmPresentationPolicy.shouldUseFullScreenIntent(Build.VERSION.SDK_INT, fullScreenAccessGranted)
         ) {
             // The original FSAA HTML presentation is separate from the app dashboard and owner-auth flow.
