@@ -515,7 +515,11 @@ class MyPermissionsActivity : FragmentActivity() {
     }
 
     private fun open(primary: Intent, fallback: Intent? = null) {
-        AndroidDeviceCompatibility.open(this, primary, fallback)
+        if (fallback != null) {
+            AndroidDeviceCompatibility.open(this, primary, fallback)
+        } else {
+            AndroidDeviceCompatibility.open(this, primary)
+        }
     }
 
     private fun openAppInfo() = open(AndroidDeviceCompatibility.appInfoIntent(packageName))
