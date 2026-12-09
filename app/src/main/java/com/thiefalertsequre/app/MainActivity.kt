@@ -316,12 +316,16 @@ class MainActivity : FragmentActivity() {
         root.addView(space(10))
         root.addView(systemSettingRow("Enable precise 10-second alarm timing", "Exact alarms",
             "Android 12 (API 31)+ requires special Alarms & reminders access for exact scheduling. Allow ThiefAlertSeQure if listed. Android 8–11 has no separate exact-alarm access page; timing uses the platform's available alarm behavior.") { requestExactAlarmAccess() }, matchWrap())
-        if (Build.VERSION.SDK_INT >= 34) {
+        if (Build.VERSION.SDK_INT >= 34 && AlarmPresentationSettings.isFsaaEnabled(this)) {
             root.addView(space(8))
-            val fullScreenRow = systemSettingRow("Allow full-screen alarm and authentication", "Full-screen intent",
-                "Android 14 (API 34)+ controls full-screen intent access separately. This access is used for the fixed FSAA lock-screen presentation during an active alarm. Android may deny access based on alarm/calling eligibility; the ongoing alarm notification and alarm outputs remain the fallback.") { requestFullScreenIntentAccess() }
+            val fullScreenRow = systemSettingRow("Allow FSAA full-screen presentation", "Full-screen intent",
+                "When FSAA is ON, Android 14+ controls full-screen intent access separately. Android may deny access based on alarm/calling eligibility; the ongoing alarm notification and independently enabled alarm outputs remain the fallback.") { requestFullScreenIntentAccess() }
             fullScreenAccessButton = fullScreenRow.getChildAt(0) as? MaterialButton
             root.addView(fullScreenRow, matchWrap())
+        } else if (Build.VERSION.SDK_INT >= 34) {
+            root.addView(space(8))
+            root.addView(label("FSAA is OFF. Full-screen intent access is not required until you enable FSAA in Alarm Display settings.", 12f, getColor(R.color.tas_muted), false), matchWrap())
+            fullScreenAccessButton = null
         }
         root.addView(space(8))
         root.addView(systemSettingRow("Open alarm notification settings", "Alarm notifications",
@@ -879,7 +883,7 @@ class MainActivity : FragmentActivity() {
             adminActive -> "Automatic screen lock: ON"
             else -> "Enable Device Admin for automatic screen lock"
         }
-        if (Build.VERSION.SDK_INT >= 34) fullScreenAccessButton?.text = if (getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) "Full-screen alarm access: ENABLED" else "Allow full-screen alarm and authentication"
+        if (Build.VERSION.SDK_INT >= 34 && fsaaEnabled) fullScreenAccessButton?.text = if (getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) "FSAA full-screen access: ENABLED" else "Allow FSAA full-screen presentation"
         val ownerMessage = if (ManagedProtectionController.isDeviceOwner(this)) {
             if (ManagedProtectionController.isPolicyConfigured(this)) "Managed Device Owner lockdown is configured." else "Device Owner is enrolled; managed lockdown is not enabled."
         } else {
