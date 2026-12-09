@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Build a POM-declared license inventory and a runtime-only Gradle lockfile."""
+from __future__ import annotations
+import argparse
+import concurrent.futures
+import csv
+import json
+import sys
+import time
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+REPOSITORIES = (
+    "https://dl.google.com/dl/android/maven2",
+    "https://repo.maven.apache.org/maven2",
+    "https://plugins.gradle.org/m2",
+)
+RUNTIME_CONFIGS = {"debugRuntimeClasspath", "releaseRuntimeClasspath"}
+
+def parse_lockfile(path: Path):
+    records = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        coordinate, config_text = line.split("=", 1)
+        parts = coordinate.split(":")
+        if len(parts) != 3 or not all(parts):
+            raise ValueError(f"Unsupported Gradle lock coordinate: {coordinate}")
+        records.append({
+            "coordinate": coordinate,
+            "group": parts[0],
+            "artifact": parts[1],
+            "version": parts[2],
+            "configurations": sorted(set(filter(None, config_text.split(",")))),
+        })
+    if not records:
+        raise ValueError(f"No dependency coordinates found in {path}")
+    return records
+
+def fetch_pom(record):
+    group_path = record["group"].replace(".", "/")
+    artifact = record["artifact"]
+    version = record["version"]
+    relative = f"{group_path}/{artifact}/{version}/{artifact}-{version}.pom"
+    bases = list(REPOSITORIES)
+    if record["group"].startswith(("org.jetbrains", "org.jetbrains.kotlin")):
+        bases = [REPOSITORIES[1], REPOSITORIES[2], REPOSITORIES[0]]
+    errors = []
+    for base in bases:
+        url = f"{base}/{relative}"
+        for attempt in range(2):
+            try:
+                request = urllib.request.Request(
+                    url, headers={"User-Agent": "ThiefAlertSeQure-Dependency-License-Audit/1.0"}
+                )
+                with urllib.request.urlopen(request, timeout=15) as response:
+                    xml_bytes = response.read(2_000_000)
+                root = ET.fromstring(xml_bytes)
+                licenses = []
+                for node in root.findall("./{*}licenses/{*}license"):
+                    name = (node.findtext("{*}name") or "").strip()
+                    license_url = (node.findtext("{*}url") or "").strip()
+                    distribution = (node.findtext("{*}distribution") or "").strip()
+                    if name or license_url:
+                        licenses.append({
+                            "name": name or None,
+                            "url": license_url or None,
+                            "distribution": distribution or None,
+                        })
+                return {
+                    **record,
+                    "pom_url": url,
+                    "license_status": "LICENSES_DECLARED" if licenses else "LICENSES_NOT_DECLARED",
+                    "licenses": licenses,
+                }
+            except urllib.error.HTTPError as error:
+                errors.append(f"{base}: HTTP {error.code}")
+                if error.code not in (429, 500, 502, 503, 504):
+                    break
+            except (urllib.error.URLError, TimeoutError, ET.ParseError, OSError) as error:
+                errors.append(f"{base}: {type(error).__name__}: {error}")
+            if attempt == 0:
+                time.sleep(0.2)
+    return {
+        **record,
+        "pom_url": None,
+        "license_status": "POM_NOT_FOUND_OR_UNREADABLE",
+        "licenses": [],
+        "lookup_errors": errors,
+    }
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--lockfile", required=True)
+    parser.add_argument("--json-out", required=True)
+    parser.add_argument("--csv-out", required=True)
+    parser.add_argument("--runtime-lockfile", required=True)
+    args = parser.parse_args()
+
+    lock_path = Path(args.lockfile)
+    records = parse_lockfile(lock_path)
+    runtime = [r for r in records if RUNTIME_CONFIGS.intersection(r["configurations"])]
+    if not runtime:
+        raise SystemExit("No debug/release runtime dependencies found in Gradle lockfile")
+
+    runtime_lock = Path(args.runtime_lockfile)
+    runtime_lock.parent.mkdir(parents=True, exist_ok=True)
+    runtime_lock.write_text(
+        "# Filtered from Gradle's resolved lockfile; only app debug/release runtime configurations.\n"
+        + "".join(
+            r["coordinate"] + "=" + ",".join(sorted(RUNTIME_CONFIGS.intersection(r["configurations"]))) + "\n"
+            for r in runtime
+        ),
+        encoding="utf-8",
+    )
+
+    results = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+        futures = [pool.submit(fetch_pom, record) for record in records]
+        for future in concurrent.futures.as_completed(futures):
+            results.append(future.result())
+    results.sort(key=lambda item: item["coordinate"])
+
+    runtime_coordinates = {r["coordinate"] for r in runtime}
+    runtime_missing = [
+        item["coordinate"] for item in results
+        if item["coordinate"] in runtime_coordinates and item["license_status"] != "LICENSES_DECLARED"
+    ]
+    summary = {
+        "schema": "thiefalertsequre-dependency-license-audit-v1",
+        "total_locked_coordinates": len(records),
+        "runtime_locked_coordinates": len(runtime),
+        "runtime_configurations": sorted(RUNTIME_CONFIGS),
+        "license_declared": sum(item["license_status"] == "LICENSES_DECLARED" for item in results),
+        "license_metadata_missing_or_unreadable": sum(item["license_status"] != "LICENSES_DECLARED" for item in results),
+        "runtime_license_metadata_missing": runtime_missing,
+        "runtime_license_metadata_complete": not runtime_missing,
+        "dependencies": results,
+    }
+    json_path = Path(args.json_out)
+    csv_path = Path(args.csv_out)
+    json_path.parent.mkdir(parents=True, exist_ok=True)
+    json_path.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    with csv_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["coordinate", "runtime", "configurations", "license_status", "license_names", "license_urls", "pom_url"])
+        for item in results:
+            writer.writerow([
+                item["coordinate"],
+                str(item["coordinate"] in runtime_coordinates).lower(),
+                ";".join(item["configurations"]),
+                item["license_status"],
+                ";".join(x["name"] or "" for x in item["licenses"]),
+                ";".join(x["url"] or "" for x in item["licenses"]),
+                item["pom_url"] or "",
+            ])
+    print(
+        f"Audited {len(results)} locked Maven coordinates; {len(runtime)} are app debug/release runtime dependencies; "
+        f"{len(runtime_missing)} runtime POMs lack declared license metadata."
+    )
+    if runtime_missing:
+        print("Runtime license metadata requires manual review: " + ", ".join(runtime_missing))
+        return 2
+    return 0
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as error:
+        print(f"ERROR: {type(error).__name__}: {error}", file=sys.stderr)
+        sys.exit(1)
