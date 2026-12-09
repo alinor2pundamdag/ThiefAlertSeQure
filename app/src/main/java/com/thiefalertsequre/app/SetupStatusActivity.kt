@@ -134,13 +134,8 @@ class SetupStatusActivity : FragmentActivity() {
                     "monitor" -> "Review monitor settings"
                     "a2" -> "Manage trusted accessories"
                     "bt" -> "Open Bluetooth settings"
-                    "bt_permission" -> "Open app permissions"
-                    "exact" -> "Open exact-alarm access"
-                    "fullscreen" -> "Open full-screen access"
-                    "battery" -> "Review battery restrictions"
-                    "oem_background" -> "Open Settings and search App launch"
-                    "notifications" -> "Open notification settings"
-                    "lock" -> "Open Android screen-lock settings"
+                    "bt_permission", "exact", "fullscreen", "battery", "oem_background",
+                    "notifications", "alarm_channel", "lock" -> "Review in My Permissions"
                     else -> "Open relevant Android settings"
                 }
                 body.addView(MaterialButton(this).apply {
