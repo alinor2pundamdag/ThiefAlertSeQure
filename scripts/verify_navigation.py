@@ -65,7 +65,7 @@ if "AndroidDeviceCompatibility.open(this, Intent(Settings.ACTION_BLUETOOTH_SETTI
     errors.append("BluetoothCenterActivity must provide a fallback for Bluetooth Settings navigation")
 
 device_activity = (APP / "DeviceIntelligenceActivity.kt").read_text(encoding="utf-8")
-for required in ("Not needed — optional A2 is OFF", "FSAA is fixed ON", "optional owner-initiated API 36 capability query"):
+for required in ("Not needed — optional A2 is OFF", "FSAA is controlled by the owner setting", "optional owner-initiated API 36 capability query"):
     if required not in device_activity:
         errors.append("DeviceIntelligenceActivity missing optional-feature context: " + required)
 
@@ -81,7 +81,7 @@ for screen, source in (("BluetoothCenterActivity.kt", bluetooth_activity), ("Dev
 # Permission/capability screens must refresh their live snapshot after returning from Android Settings.
 for screen in (
     "SettingsActivity.kt", "BluetoothCenterActivity.kt",
-    "DeviceIntelligenceActivity.kt", "SetupStatusActivity.kt"
+    "DeviceIntelligenceActivity.kt", "SetupStatusActivity.kt", "MyPermissionsActivity.kt"
 ):
     source = (APP / screen).read_text(encoding="utf-8")
     resume = re.search(r"override fun onResume\(\)(.*?)(?=\n    (?:override fun|private fun|protected fun))", source, re.S)
@@ -91,7 +91,7 @@ for screen in (
 for screen in (
     "MainActivity.kt", "SettingsActivity.kt", "BluetoothCenterActivity.kt",
     "DeviceIntelligenceActivity.kt", "ThemeActivity.kt", "SetupStatusActivity.kt", "AboutActivity.kt",
-    "LocalTamperHistoryActivity.kt", "AppearanceStudioOptionsActivity.kt"
+    "LocalTamperHistoryActivity.kt", "AppearanceStudioOptionsActivity.kt", "MyPermissionsActivity.kt"
 ):
     source = (APP / screen).read_text(encoding="utf-8")
     if "applySystemBarInsets" not in source:
@@ -184,13 +184,14 @@ if (
     "sdkInt < 34" not in full_screen_policy
     or "systemAccessGranted" not in full_screen_policy
     or "SetupState.ACTION_REQUIRED" not in full_screen_policy
-    or "fixed ON" not in full_screen_policy
+    or "fsaaEnabled" not in full_screen_policy
+    or "not required until the owner enables FSAA" not in full_screen_policy
 ):
     errors.append("Full-screen setup status must reflect fixed-ON FSAA and Android-controlled access")
 
 setup_snapshot = (APP / "SetupStatusSnapshot.kt").read_text(encoding="utf-8")
 if (
-    "FullScreenSetupStatusPolicy.evaluate(Build.VERSION.SDK_INT,fullScreenAccess)" not in setup_snapshot
+    "FullScreenSetupStatusPolicy.evaluate(Build.VERSION.SDK_INT,fullScreenAccess,AlarmPresentationSettings.isFsaaEnabled(c))" not in setup_snapshot
     or "dashboardEnabled" in setup_snapshot
 ):
     errors.append("Setup status must evaluate fixed FSAA access without a removed owner toggle")
@@ -239,6 +240,7 @@ for screen, key in (
     ("LocalTamperHistoryActivity.kt", "DashboardNavigation.RECORDS"),
     ("SettingsDirectoryActivity.kt", "DashboardNavigation.SETTINGS"),
     ("SettingsActivity.kt", "DashboardNavigation.SETTINGS"),
+    ("MyPermissionsActivity.kt", "DashboardNavigation.SETTINGS"),
     ("BluetoothCenterActivity.kt", "DashboardNavigation.DEVICES"),
     ("ThemeActivity.kt", "DashboardNavigation.SETTINGS"),
     ("AboutActivity.kt", "DashboardNavigation.SETTINGS"),
@@ -275,7 +277,7 @@ directory_source = (APP / "SettingsDirectoryActivity.kt").read_text(encoding="ut
 for required in (
     "Main alarm audio", "Secondary alert audio", "Charger monitor",
     "Motion alert", "Battery alert", "Notifications & channels",
-    "Alarm scheduling", "App permissions", "Background & DND",
+    "Alarm scheduling", "My Permissions", "Background & DND",
     "Screen lock & admin", "Alarm volume"
 ):
     if required not in directory_source:
