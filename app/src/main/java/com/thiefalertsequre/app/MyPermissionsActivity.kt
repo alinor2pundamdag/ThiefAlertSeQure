@@ -228,13 +228,19 @@ class MyPermissionsActivity : FragmentActivity() {
             secureDeviceLockReady = secureLockReady,
             deviceAdminRequired = adminRequired,
             deviceAdminActive = adminActive,
+            cameraEvidenceEnabled = cameraEvidenceEnabled,
+            cameraAvailable = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT),
+            cameraPermissionGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+            a2Enabled = a2Enabled,
+            bluetoothConnectSupported = Build.VERSION.SDK_INT >= 31 && bluetoothSupported,
+            bluetoothConnectGranted = bluetoothGranted,
             skipped = skipped
         )
         return ordered
     }
 
     private fun currentIndex(skipped: Set<String>): Int {
-        val all = listOf("notifications", "exact", "fullscreen", "secure_lock", "admin")
+        val all = listOf("notifications", "exact", "fullscreen", "secure_lock", "admin", "camera", "bluetooth")
         return all.count { id -> isStepSatisfied(id) || id in skipped }
     }
 
@@ -246,6 +252,13 @@ class MyPermissionsActivity : FragmentActivity() {
             runCatching { getSystemService(NotificationManager::class.java).canUseFullScreenIntent() }.getOrDefault(false)
         "secure_lock" -> runCatching { getSystemService(KeyguardManager::class.java).isDeviceSecure }.getOrDefault(false)
         "admin" -> !(autoLockEnabled || cameraEvidenceEnabled) || isDeviceAdminActive()
+        "camera" -> !cameraEvidenceEnabled ||
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT) ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        "bluetooth" -> !a2Enabled || Build.VERSION.SDK_INT < 31 ||
+            !(packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH) ||
+                packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
         else -> true
     }
 
@@ -489,6 +502,8 @@ class MyPermissionsActivity : FragmentActivity() {
         "fullscreen" -> "Full-screen alarm presentation"
         "secure_lock" -> "Secure Android lock screen"
         "admin" -> "Device Administrator"
+        "camera" -> "Front-camera evidence permission"
+        "bluetooth" -> "Nearby devices / Bluetooth Connect"
         else -> "Android access"
     }
 
@@ -498,6 +513,8 @@ class MyPermissionsActivity : FragmentActivity() {
         "fullscreen" -> "Allow full-screen intent access so the original FSAA HTML presentation can open when the alarm activates. Audio and flash remain independent if Android denies this access."
         "secure_lock" -> "Set a device PIN, pattern, or password in Android. The app relies on Android's own Keyguard and never receives the credential."
         "admin" -> "Activate Device Administrator only if you want Automatic Screen Lock or failed device-credential event detection. Android displays the policy disclosure and you can deactivate it later."
+        "camera" -> "You enabled encrypted front-camera evidence. Grant CAMERA so the app can capture a still after authentication events while its Activity is visible. No background camera service is used."
+        "bluetooth" -> "You enabled trusted Bluetooth separation alerts. Grant Nearby devices / Bluetooth Connect so the app can read the selected paired accessory state. No Bluetooth Scan or location permission is requested."
         else -> "Review the exact Android access required by this feature."
     }
 
@@ -507,6 +524,8 @@ class MyPermissionsActivity : FragmentActivity() {
         "fullscreen" -> "Open full-screen intent access"
         "secure_lock" -> "Open Android screen-lock settings"
         "admin" -> "Activate Device Administrator"
+        "camera" -> "Grant camera permission"
+        "bluetooth" -> "Grant Bluetooth Connect"
         else -> "Open Android settings"
     }
 
