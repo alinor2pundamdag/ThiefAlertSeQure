@@ -92,36 +92,6 @@ class SettingsActivity : FragmentActivity() {
     private val importConfigurationBackup = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) promptEvidenceBackupPassword("Decrypt app configuration backup") { password -> restoreConfigurationBackup(uri, password) } }
-    private val requestEvidenceLocation = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        if (grants.values.any { it }) saveLastKnownEvidenceLocation()
-        else android.widget.Toast.makeText(this, "Location permission was not granted; no location was saved.", android.widget.Toast.LENGTH_LONG).show()
-    }
-    private val requestCurrentEvidenceLocation = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        if (grants.values.any { it }) requestFreshEvidenceLocation()
-        else android.widget.Toast.makeText(this, "Location permission was not granted; no current location was requested.", android.widget.Toast.LENGTH_LONG).show()
-    }
-    private val requestCameraEvidencePermission = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            if (CameraEvidenceCapture.setEnabled(this, true)) {
-                LocalTamperHistory.record(this, "camera_evidence_opted_in", "Owner enabled front-camera photo evidence for successful and failed authentication events")
-                android.widget.Toast.makeText(this, "Front-camera evidence enabled. Photos may be captured after failed in-app biometric attempts and successful owner authentication.", android.widget.Toast.LENGTH_LONG).show()
-            } else {
-                CameraEvidenceCapture.setEnabled(this, false)
-                android.widget.Toast.makeText(this, "Android permission was granted, but the app could not save the evidence setting. The feature remains OFF.", android.widget.Toast.LENGTH_LONG).show()
-            }
-        } else {
-            CameraEvidenceCapture.setEnabled(this, false)
-            LocalTamperHistory.record(this, "camera_evidence_permission_denied", "Front-camera evidence remains disabled because CAMERA permission was not granted")
-            android.widget.Toast.makeText(this, "Camera permission was not granted; front-camera evidence remains OFF.", android.widget.Toast.LENGTH_LONG).show()
-        }
-        render()
-    }
     private val exportCameraEvidence = registerForActivityResult(
         ActivityResultContracts.CreateDocument("image/jpeg")
     ) { uri ->
@@ -751,37 +721,62 @@ class SettingsActivity : FragmentActivity() {
                 cameraEvidenceIntegrityCheckRunning = false
             }
         }
-        root.addView(action("Front-camera evidence after authentication attempts: ${if (cameraEvidenceEnabled && cameraPermissionGranted) "ON" else "OFF / NEEDS SETUP"}") {
-            if (cameraEvidenceEnabled && cameraPermissionGranted) {
+        val cameraEvidenceLabel = when {
+            !frontCameraAvailable -> "UNAVAILABLE — no front camera"
+            cameraEvidenceEnabled && cameraPermissionGranted -> "ON"
+            cameraEvidenceEnabled -> "ON — CAMERA permission required"
+            else -> "OFF"
+        }
+        root.addView(action("Front-camera evidence after authentication attempts: $cameraEvidenceLabel") {
+            if (cameraEvidenceEnabled) {
                 MaterialAlertDialogBuilder(this)
-                    .setTitle("Disable front-camera evidence?")
-                    .setMessage("No new photos will be captured after failed or successful authentication events. Existing encrypted photos remain until you delete them.")
-                    .setNegativeButton("Keep enabled", null)
-                    .setPositiveButton("Disable") { _, _ ->
-                        if (CameraEvidenceCapture.setEnabled(this, false)) {
-                            LocalTamperHistory.record(this, "camera_evidence_opt_out", "Owner disabled front-camera photo evidence")
+                    .setTitle(if (cameraPermissionGranted) "Disable front-camera evidence?" else "Camera permission required")
+                    .setMessage(
+                        if (cameraPermissionGranted) {
+                            "No new photos will be captured after failed or successful authentication events. Existing encrypted photos remain until you delete them."
                         } else {
-                            android.widget.Toast.makeText(this, "Could not save the setting; front-camera evidence may still be enabled.", android.widget.Toast.LENGTH_LONG).show()
+                            "The feature is enabled, but no photo can be captured until CAMERA permission is granted. Permission requests are centralized in Settings → My Permissions. You can grant access there or disable this feature now."
                         }
-                        render()
-                    }.showThemed(this)
+                    )
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton(if (cameraPermissionGranted) "Disable" else "Open My Permissions") { _, _ ->
+                        if (cameraPermissionGranted) {
+                            if (CameraEvidenceCapture.setEnabled(this, false)) {
+                                LocalTamperHistory.record(this, "camera_evidence_opt_out", "Owner disabled front-camera photo evidence")
+                            } else {
+                                android.widget.Toast.makeText(this, "Could not save the setting; front-camera evidence may still be enabled.", android.widget.Toast.LENGTH_LONG).show()
+                            }
+                            render()
+                        } else {
+                            startActivity(Intent(this, MyPermissionsActivity::class.java))
+                        }
+                    }
+                    .apply {
+                        if (!cameraPermissionGranted) setNeutralButton("Disable feature") { _, _ ->
+                            if (CameraEvidenceCapture.setEnabled(this@SettingsActivity, false)) {
+                                LocalTamperHistory.record(this@SettingsActivity, "camera_evidence_opt_out", "Owner disabled front-camera photo evidence")
+                            }
+                            render()
+                        }
+                    }
+                    .showThemed(this)
             } else {
                 MaterialAlertDialogBuilder(this)
                     .setTitle("Enable front-camera photo evidence?")
-                    .setMessage("After successful owner authentication, ThiefAlertSeQure takes one front-camera still while the app is visible. It also attempts a still after a failed in-app BiometricPrompt match while the authentication Activity remains visibly active. Incorrect Android device PIN/pattern/password attempts are detected through the Device Admin watch-login callback; because Android blocks background camera access while Keyguard owns the screen, that photo is queued and attempted only after the app becomes visible again. Device Admin must be active for device-credential failure callbacks. Cancelled prompts are not treated as failures. Android shows its camera privacy indicator. CAMERA permission is requested only after you choose Enable. The camera selects the largest JPEG output reported by the front camera and applies bounded high-quality compression for local storage. Photos use Android Keystore AES-GCM encryption, stay on this device for up to 30 days (maximum 20 photos, 5 MiB each), and can be viewed, exported or deleted. No background camera service, microphone, or cloud upload is used. If camera access is unavailable, authentication and alarm behavior remain unchanged.")
+                    .setMessage("After successful owner authentication, ThiefAlertSeQure takes one front-camera still while the app is visible. It also attempts a still after a failed in-app BiometricPrompt match while the authentication Activity remains visibly active. Incorrect Android device PIN/pattern/password attempts are detected through the Device Admin watch-login callback; because Android blocks background camera access while Keyguard owns the screen, that photo is queued and attempted only after the app becomes visible again. Device Admin must be active for device-credential failure callbacks. Cancelled prompts are not treated as failures. Android shows its camera privacy indicator. CAMERA permission is requested only from Settings → My Permissions after you choose Enable. The camera selects the largest JPEG output reported by the front camera and applies bounded high-quality compression for local storage. Photos use Android Keystore AES-GCM encryption, stay on this device for up to 30 days (maximum 20 photos, 5 MiB each), and can be viewed, exported or deleted. No background camera service, microphone, or cloud upload is used. If camera access is unavailable, authentication and alarm behavior remain unchanged.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Enable") { _, _ ->
                         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)) {
                             android.widget.Toast.makeText(this, "This device does not report front-facing camera hardware; no permission was requested.", android.widget.Toast.LENGTH_LONG).show()
-                        } else if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                            if (CameraEvidenceCapture.setEnabled(this, true)) {
-                                LocalTamperHistory.record(this, "camera_evidence_opted_in", "Owner enabled front-camera photo evidence")
+                        } else if (CameraEvidenceCapture.setEnabled(this, true)) {
+                            LocalTamperHistory.record(this, "camera_evidence_opted_in", "Owner enabled front-camera photo evidence")
+                            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                render()
                             } else {
-                                android.widget.Toast.makeText(this, "Could not save the setting; front-camera evidence remains OFF.", android.widget.Toast.LENGTH_LONG).show()
+                                startActivity(Intent(this, MyPermissionsActivity::class.java))
                             }
-                            render()
                         } else {
-                            requestCameraEvidencePermission.launch(Manifest.permission.CAMERA)
+                            android.widget.Toast.makeText(this, "Could not save the setting; front-camera evidence remains OFF.", android.widget.Toast.LENGTH_LONG).show()
                         }
                     }.showThemed(this)
             }
@@ -858,14 +853,8 @@ class SettingsActivity : FragmentActivity() {
                 .setMessage("Only after you grant location permission, the app reads one cached Android location fix and saves its coordinates, provider, accuracy, and fix age into the encrypted local evidence vault. No background tracking, continuous updates, cloud upload, or automatic location capture occurs. A cached fix may be old or unavailable.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Continue") { _, _ ->
-                    if (EvidenceLocationCapture.hasPermission(this)) {
-                        saveLastKnownEvidenceLocation()
-                    } else {
-                        requestEvidenceLocation.launch(arrayOf(
-                            Manifest.permission.ACCESS_COARSE_LOCATION,
-                            Manifest.permission.ACCESS_FINE_LOCATION
-                        ))
-                    }
+                    if (EvidenceLocationCapture.hasPermission(this)) saveLastKnownEvidenceLocation()
+                    else startActivity(Intent(this, MyPermissionsActivity::class.java))
                 }.showThemed(this)
         })
         root.addView(action("Request current GPS/network location (one time, owner-requested)") {
@@ -874,14 +863,8 @@ class SettingsActivity : FragmentActivity() {
                 .setMessage("After you approve, Android is asked for one current GPS or network location fix. The request times out after 20 seconds. The result, its age, accuracy and provider are saved only to the encrypted local evidence vault. This does not enable background tracking or automatic location capture.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Request once") { _, _ ->
-                    if (EvidenceLocationCapture.hasPermission(this)) {
-                        requestFreshEvidenceLocation()
-                    } else {
-                        requestCurrentEvidenceLocation.launch(arrayOf(
-                            Manifest.permission.ACCESS_COARSE_LOCATION,
-                            Manifest.permission.ACCESS_FINE_LOCATION
-                        ))
-                    }
+                    if (EvidenceLocationCapture.hasPermission(this)) requestFreshEvidenceLocation()
+                    else startActivity(Intent(this, MyPermissionsActivity::class.java))
                 }.showThemed(this)
         })
         root.addView(text(
@@ -1105,12 +1088,7 @@ class SettingsActivity : FragmentActivity() {
                 )
                 .setNegativeButton("Cancel") { _, _ -> pendingUpdateInstall = null }
                 .setPositiveButton("Open Android setting") { _, _ ->
-                    AndroidDeviceCompatibility.open(
-                        this,
-                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")),
-                        AndroidDeviceCompatibility.appInfoIntent(packageName),
-                        Intent(Settings.ACTION_SETTINGS)
-                    )
+                    startActivity(Intent(this, MyPermissionsActivity::class.java))
                 }
                 .showThemed(this)
             return
