@@ -218,11 +218,33 @@ class SettingsActivity : FragmentActivity() {
                     android.widget.Toast.makeText(this@SettingsActivity, "Could not save FSAA presentation setting.", android.widget.Toast.LENGTH_LONG).show()
                 } else {
                     if (ProtectionStore(this@SettingsActivity).read().mode == ProtectionMode.ALARM_TRIGGERED) {
-                        runCatching {
+                        val refresh = runCatching {
                             ContextCompat.startForegroundService(
                                 this@SettingsActivity,
                                 Intent(this@SettingsActivity, AlarmService::class.java).setAction(AlarmService.ACTION_REFRESH_OUTPUTS)
                             )
+                        }
+                        if (refresh.isFailure) {
+                            val error = refresh.exceptionOrNull()
+                            val rolledBack = AlarmPresentationSettings.setFsaaEnabled(this@SettingsActivity, !enabled)
+                            val restoredValue = AlarmPresentationSettings.isFsaaEnabled(this@SettingsActivity)
+                            restoring = true
+                            isChecked = restoredValue
+                            restoring = false
+                            LocalTamperHistory.record(
+                                this@SettingsActivity,
+                                "fsaa_setting_refresh_failed",
+                                "Could not dispatch active-alarm FSAA refresh; setting rollback=" + rolledBack +
+                                    "; error=" + (error?.javaClass?.simpleName ?: "unknown") +
+                                    ": " + (error?.message ?: "unknown")
+                            )
+                            android.widget.Toast.makeText(
+                                this@SettingsActivity,
+                                if (rolledBack) "FSAA change was not applied to the active alarm. Previous setting restored."
+                                else "FSAA refresh failed and the previous setting could not be restored. Check Security History.",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                            return@setOnCheckedChangeListener
                         }
                     }
                     render()
