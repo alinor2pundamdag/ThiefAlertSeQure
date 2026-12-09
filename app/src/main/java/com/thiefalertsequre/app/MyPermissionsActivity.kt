@@ -531,7 +531,7 @@ class MyPermissionsActivity : FragmentActivity() {
 
     private fun wizardExplanation(id: String): String = when (id) {
         "notifications" -> "Allow notifications so Android can show the persistent protection status and active-alarm recovery controls. The app does not read other apps' notifications."
-        "alarm_channel" -> "Keep the Anti-theft alarm notification channel at HIGH importance so Android can present the active alarm and FSAA full-screen notification. Android owns this setting; the app will not override a lower importance chosen by you."
+        "alarm_channel" -> "Keep the Anti-theft alarm notification channel at HIGH importance so Android can present the active alarm notification. If FSAA is enabled, high importance also supports full-screen alarm presentation. Android owns this setting; the app will not override a lower importance chosen by you."
         "exact" -> "Allow Alarms & reminders so the single 10-second charger-removal countdown and its deadline recovery can be scheduled accurately. Android may delay fallback alarms if this access is denied."
         "fullscreen" -> "Allow full-screen intent access so the original FSAA HTML presentation can open when the alarm activates. Audio and flash remain independent if Android denies this access."
         "secure_lock" -> "Set a device PIN, pattern, or password in Android. The app relies on Android's own Keyguard and never receives the credential."
