@@ -119,8 +119,14 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
-      - name: Verify instrumentation is disabled
-        run: python3 scripts/verify_no_instrumentation.py
+      - name: Verify GitHub Android emulator execution remains disabled
+        run: python3 scripts/verify_no_emulator_workflow.py
+
+      - name: Scan tracked source for high-confidence hardcoded secrets
+        run: python3 scripts/verify_no_hardcoded_secrets.py
+
+      - name: Verify pinned Gradle dependencies and wrapper integrity
+        run: python3 scripts/verify_dependency_policy.py
 
       - name: Verify optional ranging permission boundary
         run: python3 scripts/verify_ranging_privacy.py
@@ -166,6 +172,108 @@ jobs:
 
       - name: Verify release preflight parity
         run: python3 scripts/verify_release_preflight_parity.py
+
+      - name: Resolve, lock, and vulnerability-scan runtime dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          AUDIT_DIR="$RUNNER_TEMP/dependency-audit"
+          mkdir -p "$AUDIT_DIR"
+          ./gradlew --write-verification-metadata sha256 :app:dependencies --configuration debugRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/debug-runtime.txt"
+          ./gradlew --write-verification-metadata sha256 :app:dependencies --configuration releaseRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/release-runtime.txt"
+          ./gradlew --write-verification-metadata sha256 :app:dependencies --configuration debugUnitTestRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/test-debug-runtime.txt"
+          ./gradlew --write-verification-metadata sha256 :app:dependencies --configuration debugAndroidTestRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/android-test-runtime.txt"
+          ./gradlew --write-verification-metadata sha256 :app:assembleDebug :app:assembleRelease --no-daemon --console=plain
+          test -s "$AUDIT_DIR/debug-runtime.txt"
+          test -s "$AUDIT_DIR/release-runtime.txt"
+          test -s "$AUDIT_DIR/test-debug-runtime.txt"
+          test -s "$AUDIT_DIR/android-test-runtime.txt"
+          test -s app/gradle.lockfile
+          test -s gradle/verification-metadata.xml
+          cp app/gradle.lockfile "$AUDIT_DIR/gradle.lockfile"
+          cp gradle/verification-metadata.xml "$AUDIT_DIR/verification-metadata.xml"
+
+          OSV_VERSION="v2.7.1"
+          OSV_SHA256="fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
+          curl --fail --location --silent --show-error \
+            "https://github.com/google/osv-scanner/releases/download/${OSV_VERSION}/osv-scanner_linux_amd64" \
+            --output "$AUDIT_DIR/osv-scanner"
+          echo "${OSV_SHA256}  $AUDIT_DIR/osv-scanner" | sha256sum --check
+          chmod 0755 "$AUDIT_DIR/osv-scanner"
+          "$AUDIT_DIR/osv-scanner" --version
+
+          python3 scripts/audit_dependency_licenses.py \
+            --lockfile app/gradle.lockfile \
+            --verification-metadata gradle/verification-metadata.xml \
+            --json-out "$AUDIT_DIR/dependency-licenses.json" \
+            --csv-out "$AUDIT_DIR/dependency-licenses.csv" \
+            --runtime-lockfile "$AUDIT_DIR/runtime/gradle.lockfile"
+
+          FULL_VULN_STATUS=0
+          "$AUDIT_DIR/osv-scanner" scan source \
+            --lockfile=app/gradle.lockfile \
+            --lockfile=gradle/verification-metadata.xml \
+            --format json --output-file "$AUDIT_DIR/osv-all-configurations.json" || FULL_VULN_STATUS=$?
+          RUNTIME_VULN_STATUS=0
+          "$AUDIT_DIR/osv-scanner" scan source \
+            --lockfile="$AUDIT_DIR/runtime/gradle.lockfile" \
+            --format json --output-file "$AUDIT_DIR/osv-runtime-vulnerabilities.json" || RUNTIME_VULN_STATUS=$?
+
+          FULL_SBOM_STATUS=0
+          "$AUDIT_DIR/osv-scanner" scan source \
+            --lockfile=app/gradle.lockfile \
+            --lockfile=gradle/verification-metadata.xml \
+            --all-packages --format cyclonedx-1-6 \
+            --output-file "$AUDIT_DIR/dependency-sbom.cdx.json" || FULL_SBOM_STATUS=$?
+          RUNTIME_SBOM_STATUS=0
+          "$AUDIT_DIR/osv-scanner" scan source \
+            --lockfile="$AUDIT_DIR/runtime/gradle.lockfile" \
+            --all-packages --format cyclonedx-1-6 \
+            --output-file "$AUDIT_DIR/runtime-dependency-sbom.cdx.json" || RUNTIME_SBOM_STATUS=$?
+
+          test -s "$AUDIT_DIR/osv-all-configurations.json"
+          test -s "$AUDIT_DIR/osv-runtime-vulnerabilities.json"
+          test -s "$AUDIT_DIR/dependency-sbom.cdx.json"
+          test -s "$AUDIT_DIR/runtime-dependency-sbom.cdx.json"
+          python3 scripts/summarize_osv_dependency_audit.py \
+            --lockfile app/gradle.lockfile \
+            --verification-metadata gradle/verification-metadata.xml \
+            --full-report "$AUDIT_DIR/osv-all-configurations.json" \
+            --runtime-report "$AUDIT_DIR/osv-runtime-vulnerabilities.json" \
+            --full-exit-code "$FULL_VULN_STATUS" \
+            --runtime-exit-code "$RUNTIME_VULN_STATUS" \
+            --output "$AUDIT_DIR/osv-dependency-summary.json"
+
+          if [[ "$FULL_SBOM_STATUS" -ne 0 && "$FULL_SBOM_STATUS" -ne 1 ]]; then
+            echo "::error::OSV-Scanner could not generate the full CycloneDX SBOM."
+            exit "$FULL_SBOM_STATUS"
+          fi
+          if [[ "$FULL_SBOM_STATUS" -eq 1 && "$FULL_VULN_STATUS" -ne 1 ]]; then
+            echo "::error::Full CycloneDX SBOM reported findings without a matching full vulnerability scan result."
+            exit 1
+          fi
+          if [[ "$RUNTIME_SBOM_STATUS" -ne 0 ]]; then
+            echo "::error::OSV-Scanner could not generate the runtime CycloneDX SBOM."
+            exit "$RUNTIME_SBOM_STATUS"
+          fi
+          echo "Resolved all dependency configurations, generated license inventory and full/runtime SBOMs, and verified the app runtime vulnerability scope."
+
+      - name: Upload dependency audit evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-release-dependency-audit
+          path: |
+            ${{ runner.temp }}/dependency-audit/*.txt
+            ${{ runner.temp }}/dependency-audit/*.json
+            ${{ runner.temp }}/dependency-audit/gradle.lockfile
+            app/gradle.lockfile
+            gradle/verification-metadata.xml
+            ${{ runner.temp }}/dependency-audit/verification-metadata.xml
+            ${{ runner.temp }}/dependency-audit/*.csv
+            ${{ runner.temp }}/dependency-audit/runtime/gradle.lockfile
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace

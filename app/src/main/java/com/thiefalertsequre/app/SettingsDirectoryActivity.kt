@@ -33,14 +33,11 @@ class SettingsDirectoryActivity : FragmentActivity() {
         Destination("Motion alert", "Independent motion trigger and sensitivity", "Protection", "settings", SettingsActivity.SECTION_MOTION),
         Destination("Battery alert", "Battery threshold notification and level", "Protection", "settings", SettingsActivity.SECTION_BATTERY),
         Destination("Bypass Charging", "Certified OEM support and state", "Protection", "settings", SettingsActivity.SECTION_BYPASS),
-        Destination("Background reliability", "Battery, OEM and app-launch controls", "Protection", "settings", SettingsActivity.SECTION_BACKGROUND),
-        Destination("Device readiness", "Verified setup and capability summary", "Device", "settings", SettingsActivity.SECTION_DEVICES),
+        Destination("Device capability centers", "Bluetooth, Android and hardware capabilities", "Device", "settings", SettingsActivity.SECTION_DEVICES),
         Destination("Bluetooth center", "Trusted accessories and controller", "Device", "bluetooth"),
         Destination("Device intelligence", "Android, hardware and compatibility", "Device", "intelligence"),
-        Destination("Notifications & channels", "App permission and alarm notification channel", "Device", "settings", SettingsActivity.SECTION_NOTIFICATIONS),
-        Destination("Alarm scheduling", "Exact alarm and full-screen system access", "Device", "settings", SettingsActivity.SECTION_ALARM_ACCESS),
-        Destination("App permissions", "Review Android permissions and app information", "Device", "settings", SettingsActivity.SECTION_APP_PERMISSIONS),
-        Destination("Background & DND", "Battery restrictions and Do Not Disturb", "Device", "settings", SettingsActivity.SECTION_BACKGROUND_SYSTEM),
+        Destination("My Permissions", "Runtime permissions, special access and live status", "Device", "permissions"),
+        Destination("Do Not Disturb", "Android alarm interruption and DND policy", "Device", "settings", SettingsActivity.SECTION_BACKGROUND_SYSTEM),
         Destination("Screen lock & admin", "Secure credential and optional device admin", "Device", "settings", SettingsActivity.SECTION_SECURITY),
         Destination("Alarm volume", "Android alarm stream and sound settings", "Device", "settings", SettingsActivity.SECTION_AUDIO),
         Destination("Official updates", "Manual release check and verification", "Device", "settings", SettingsActivity.SECTION_UPDATES),
@@ -238,6 +235,7 @@ class SettingsDirectoryActivity : FragmentActivity() {
         val intent = when (entry.target) {
             "settings" -> Intent(this, SettingsActivity::class.java)
                 .putExtra(SettingsActivity.EXTRA_SECTION, entry.section)
+            "permissions" -> Intent(this, MyPermissionsActivity::class.java)
             "bluetooth" -> Intent(this, BluetoothCenterActivity::class.java)
             "intelligence" -> Intent(this, DeviceIntelligenceActivity::class.java)
             "themes" -> Intent(this, ThemeActivity::class.java)

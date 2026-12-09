@@ -2,20 +2,20 @@ package com.thiefalertsequre.app
 
 import android.app.Activity
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.os.SystemClock
 import android.view.GestureDetector
-import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.TextView
+import androidx.core.content.ContextCompat
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceError
 import android.webkit.WebView
 import android.webkit.WebViewClient
 
@@ -28,29 +28,16 @@ class FsaaAlarmActivity : Activity() {
     private var authHandoffStarted = false
     private var dashboardWebView: WebView? = null
     private var keyguardDismissInFlight = false
-    private val presentationHandler = Handler(Looper.getMainLooper())
-    private var countdownLabel: TextView? = null
-    private var blackoutView: View? = null
-    private var presentationDeadlineElapsedMs = 0L
-    private val presentationCountdown = object : Runnable {
-        override fun run() {
-            if (!isAlarmActive() || !AlarmPresentationSettings.isFsaaEnabled(this@FsaaAlarmActivity)) {
-                finish()
-                return
-            }
-            val remaining = (presentationDeadlineElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-            if (remaining == 0L) {
-                countdownLabel?.visibility = View.GONE
-                blackoutView?.visibility = View.VISIBLE
-                LocalTamperHistory.record(
-                    this@FsaaAlarmActivity, "fsaa_presentation_blackout",
-                    "Visible ten-second FSAA presentation interval elapsed; black screen is now shown"
-                )
-                return
-            }
-            val seconds = (remaining + 999L) / 1_000L
-            countdownLabel?.text = "ALARM IN $seconds"
-            presentationHandler.postDelayed(this, 100L)
+    private var disableReceiverRegistered = false
+    private val disablePresentationReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ACTION_DISABLE_PRESENTATION) return
+            LocalTamperHistory.record(
+                this@FsaaAlarmActivity,
+                "fsaa_presentation_disabled_live",
+                "Owner switched FSAA OFF while the alarm was active; closing the HTML presentation immediately"
+            )
+            finish()
         }
     }
 
@@ -80,10 +67,39 @@ class FsaaAlarmActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!isAlarmActive() || !AlarmPresentationSettings.isFsaaEnabled(this)) {
+        val alarmActive = isAlarmActive()
+        val fsaaEnabled = AlarmPresentationSettings.isFsaaEnabled(this)
+        val keyguardLocked = runCatching {
+            getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        }.getOrDefault(false)
+        LocalTamperHistory.record(
+            this,
+            "fsaa_activity_launch_received",
+            "Fullscreen Activity launch received; alarm active=" + alarmActive +
+                "; FSAA enabled=" + fsaaEnabled + "; Keyguard locked=" + keyguardLocked
+        )
+        if (!alarmActive || !fsaaEnabled) {
+            LocalTamperHistory.record(
+                this,
+                "fsaa_activity_launch_rejected",
+                "Fullscreen Activity closed because alarmActive=" + alarmActive + " and fsaaEnabled=" + fsaaEnabled
+            )
             finish()
             return
         }
+        val alarmStartedAt = ProtectionStore(this).read().changedAtEpochMs
+        getSharedPreferences(DIAGNOSTICS_PREFS, MODE_PRIVATE).edit()
+            .putLong(KEY_LAST_LAUNCH_ALARM_AT, alarmStartedAt)
+            .remove(KEY_LAST_HTML_LOADED_ALARM_AT)
+            .remove(KEY_LAST_HTML_LOAD_FAILED_ALARM_AT)
+            .commit()
+        ContextCompat.registerReceiver(
+            this,
+            disablePresentationReceiver,
+            IntentFilter(ACTION_DISABLE_PRESENTATION),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        disableReceiverRegistered = true
         applyAlarmPresentationWindow()
         val webView = WebView(this).apply {
             settings.javaScriptEnabled = false
@@ -104,6 +120,39 @@ class FsaaAlarmActivity : Activity() {
                     view: WebView?,
                     request: WebResourceRequest?
                 ): Boolean = true
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    getSharedPreferences(DIAGNOSTICS_PREFS, MODE_PRIVATE).edit()
+                        .putLong(KEY_LAST_HTML_LOADED_ALARM_AT, alarmStartedAt)
+                        .remove(KEY_LAST_HTML_LOAD_FAILED_ALARM_AT)
+                        .commit()
+                    LocalTamperHistory.record(
+                        this@FsaaAlarmActivity,
+                        "fsaa_html_page_loaded",
+                        "Local FSAA HTML finished loading in WebView"
+                    )
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) {
+                        getSharedPreferences(DIAGNOSTICS_PREFS, MODE_PRIVATE).edit()
+                            .putLong(KEY_LAST_HTML_LOAD_FAILED_ALARM_AT, alarmStartedAt)
+                            .commit()
+                        LocalTamperHistory.record(
+                            this@FsaaAlarmActivity,
+                            "fsaa_html_load_failed",
+                            "Local FSAA HTML WebView load failed; code=" +
+                                (error?.errorCode?.toString() ?: "unknown") +
+                                "; description=" + (error?.description?.toString() ?: "unknown")
+                        )
+                    }
+                }
             }
         }
         dashboardWebView = webView
@@ -116,35 +165,6 @@ class FsaaAlarmActivity : Activity() {
                 FrameLayout.LayoutParams.MATCH_PARENT
             ))
         }
-        countdownLabel = TextView(this).apply {
-            setTextColor(android.graphics.Color.WHITE)
-            textSize = 22f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            text = "ALARM IN 10"
-            setPadding(dp(18), dp(10), dp(18), dp(10))
-            setBackgroundColor(android.graphics.Color.argb(190, 0, 0, 0))
-            contentDescription = "Ten-second alarm presentation countdown"
-        }
-        presentation.addView(
-            countdownLabel,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            ).apply { topMargin = dp(28) }
-        )
-        blackoutView = View(this).apply {
-            setBackgroundColor(android.graphics.Color.BLACK)
-            visibility = View.GONE
-        }
-        presentation.addView(
-            blackoutView,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-        )
         setContentView(presentation)
         val html = assets.open("fsaa_alarm_dashboard.html")
             .bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -154,8 +174,8 @@ class FsaaAlarmActivity : Activity() {
         keyguardObserved = getSystemService(KeyguardManager::class.java).isKeyguardLocked
         LocalTamperHistory.record(
             this,
-            "fsaa_presentation_shown",
-            "Persistent FSAA dashboard shown immediately for the active alarm; screen is kept on and system authentication remains protected"
+            "fsaa_html_load_requested",
+            "Local full-screen HTML FSAA dashboard load requested; WebView completion is tracked separately"
         )
     }
 
@@ -166,29 +186,16 @@ class FsaaAlarmActivity : Activity() {
             return
         }
         applyAlarmPresentationWindow()
-        startPresentationCountdown()
-        if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+        if (CameraEvidenceCapture.hasPendingFailedAuthentication(this)) {
+            CameraEvidenceCapture.capturePendingFailedAuthentication(this) {}
+        }
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (keyguard.isKeyguardLocked) {
             keyguardObserved = true
+        } else if (keyguardObserved) {
+            completeObservedKeyguardUnlock()
         }
     }
-
-    private fun startPresentationCountdown() {
-        presentationHandler.removeCallbacks(presentationCountdown)
-        val alarmStartedAt = ProtectionStore(this).read().changedAtEpochMs
-        val remaining = AlarmPresentationPolicy.remainingCountdownMs(
-            alarmStartedAt, System.currentTimeMillis()
-        )
-        // Recreate the UI deadline from the persisted alarm timestamp; Activity
-        // recreation/resume must never restart the ten-second countdown.
-        presentationDeadlineElapsedMs = SystemClock.elapsedRealtime() + remaining
-        blackoutView?.visibility = View.GONE
-        countdownLabel?.visibility = View.VISIBLE
-        countdownLabel?.text = "ALARM IN 10"
-        presentationCountdown.run()
-    }
-
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
 
     private fun applyAlarmPresentationWindow() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -228,27 +235,110 @@ class FsaaAlarmActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus || authHandoffStarted || !isAlarmActive()) return
+        if (!AlarmPresentationSettings.isFsaaEnabled(this)) {
+            finish()
+            return
+        }
         applyAlarmPresentationWindow()
+        if (CameraEvidenceCapture.hasPendingFailedAuthentication(this)) {
+            CameraEvidenceCapture.capturePendingFailedAuthentication(this) {}
+        }
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (keyguard.isKeyguardLocked) {
             keyguardObserved = true
             return
         }
-        if (keyguardObserved) handoffToOwnerAuthentication()
+        if (keyguardObserved) completeObservedKeyguardUnlock()
+    }
+
+    /**
+     * If the owner unlocks Android Keyguard directly (rather than through this
+     * Activity's requestDismissKeyguard callback), accept only the observed
+     * locked-to-unlocked transition on a device with a secure credential.
+     */
+    private fun completeObservedKeyguardUnlock() {
+        if (keyguardDismissInFlight || authHandoffStarted || !keyguardObserved || !isAlarmActive()) return
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (keyguard.isKeyguardLocked) return
+        val proof = OwnerAuthenticationProof.fromObservedKeyguardUnlock(this, keyguardObserved)
+        if (proof == null) {
+            handoffToOwnerAuthentication()
+            return
+        }
+        val disarmedState = OwnerAuthenticationCoordinator.complete(this, proof)
+        if (disarmedState == null) {
+            if (!isAlarmActive()) {
+                authHandoffStarted = true
+                finish()
+                return
+            }
+            LocalTamperHistory.record(
+                this,
+                "fsaa_observed_keyguard_unlock_proof_rejected",
+                "Android Keyguard was observed unlocked after being locked, but the native-unlock proof was not accepted; alarm remains active"
+            )
+            handoffToOwnerAuthentication()
+            return
+        }
+        authHandoffStarted = true
+        startActivity(
+            Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+        )
+        finish()
     }
 
     private fun requestSystemAuthentication() {
         if (keyguardDismissInFlight || authHandoffStarted || !isAlarmActive()) return
+        if (!AlarmPresentationSettings.isFsaaEnabled(this)) {
+            finish()
+            return
+        }
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (!keyguard.isKeyguardLocked) {
-            handoffToOwnerAuthentication()
+            if (keyguardObserved) completeObservedKeyguardUnlock()
+            else handoffToOwnerAuthentication()
+            return
+        }
+        if (!keyguard.isDeviceSecure) {
+            LocalTamperHistory.record(
+                this, "fsaa_keyguard_dismissal_blocked_no_secure_credential",
+                "A swipe-only Keyguard is not accepted as owner authentication; configure a device PIN, pattern, or password first"
+            )
+            android.widget.Toast.makeText(
+                this,
+                "Set a secure device PIN, pattern, or password in Android settings before disarming.",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
             return
         }
         keyguardDismissInFlight = true
         keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
             override fun onDismissSucceeded() {
                 keyguardDismissInFlight = false
-                handoffToOwnerAuthentication()
+                if (!isAlarmActive()) {
+                    finish()
+                    return
+                }
+                val proof = OwnerAuthenticationProof.fromKeyguardDismissSuccess(this@FsaaAlarmActivity)
+                val disarmedState = OwnerAuthenticationCoordinator.complete(this@FsaaAlarmActivity, proof)
+                if (disarmedState == null) {
+                    authHandoffStarted = false
+                    LocalTamperHistory.record(
+                        this@FsaaAlarmActivity,
+                        "fsaa_keyguard_dismissal_proof_rejected",
+                        "Android dismissed Keyguard, but the fresh native-authentication proof was not accepted; alarm remains active"
+                    )
+                    return
+                }
+                authHandoffStarted = true
+                startActivity(
+                    Intent(this@FsaaAlarmActivity, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                )
+                finish()
             }
 
             override fun onDismissCancelled() {
@@ -282,18 +372,31 @@ class FsaaAlarmActivity : Activity() {
     private fun isAlarmActive(): Boolean =
         ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED
 
+    companion object {
+        const val ACTION_DISABLE_PRESENTATION = "com.thiefalertsequre.action.DISABLE_FSAA_PRESENTATION"
+        const val DIAGNOSTICS_PREFS = "fsaa_runtime_diagnostics_v1"
+        const val KEY_LAST_LAUNCH_ALARM_AT = "last_activity_launch_alarm_at"
+        const val KEY_LAST_HTML_LOADED_ALARM_AT = "last_html_loaded_alarm_at"
+        const val KEY_LAST_HTML_LOAD_FAILED_ALARM_AT = "last_html_load_failed_alarm_at"
+        const val KEY_LAST_NOTIFICATION_POSTED_ALARM_AT = "last_notification_posted_alarm_at"
+        const val KEY_LAST_NOTIFICATION_FAILED_ALARM_AT = "last_notification_failed_alarm_at"
+        const val KEY_LAST_LAUNCH_NOT_OBSERVED_ALARM_AT = "last_launch_not_observed_alarm_at"
+    }
+
     @Deprecated("Back cannot dismiss an active anti-theft alarm presentation")
     override fun onBackPressed() {
         if (!isAlarmActive()) super.onBackPressed()
     }
 
     override fun onPause() {
-        presentationHandler.removeCallbacks(presentationCountdown)
         super.onPause()
     }
 
     override fun onDestroy() {
-        presentationHandler.removeCallbacks(presentationCountdown)
+        if (disableReceiverRegistered) {
+            runCatching { unregisterReceiver(disablePresentationReceiver) }
+            disableReceiverRegistered = false
+        }
         dashboardWebView?.apply {
             stopLoading()
             webViewClient = WebViewClient()

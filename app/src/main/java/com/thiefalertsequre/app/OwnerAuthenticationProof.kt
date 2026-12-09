@@ -1,12 +1,14 @@
 package com.thiefalertsequre.app
 
 import android.app.Activity
+import android.app.KeyguardManager
 import android.content.Context
 import androidx.biometric.BiometricPrompt
 
 /**
- * Ephemeral proof emitted only after an Android credential callback or a
- * successful Keystore-backed BiometricPrompt operation. It is never persisted.
+ * Ephemeral proof emitted only after successful native Keyguard dismissal,
+ * Android credential callback, or Keystore-backed BiometricPrompt operation.
+ * It is never persisted.
  */
 internal class OwnerAuthenticationProof private constructor(
     internal val source: String,
@@ -19,21 +21,14 @@ internal class OwnerAuthenticationProof private constructor(
                 issuedElapsedRealtimeMs, nowElapsedRealtimeMs, issuedBootCount, currentBootCount
             )
         ) return false
-        return when (source) {
-            SOURCE_BIOMETRIC -> biometricMacProof?.size == 32
-            SOURCE_DEVICE_CREDENTIAL -> biometricMacProof == null
-            else -> false
-        }
+        return OwnerAuthenticationProofPolicy.isValidProofSource(source, biometricMacProof?.size)
     }
 
     companion object {
-        private const val SOURCE_BIOMETRIC = "biometric_keystore"
-        private const val SOURCE_DEVICE_CREDENTIAL = "android_device_credential"
-
         fun fromBiometricKeystoreProof(context: Context, proof: ByteArray): OwnerAuthenticationProof? {
             if (proof.size != 32) return null
             return OwnerAuthenticationProof(
-                SOURCE_BIOMETRIC,
+                OwnerAuthenticationProofPolicy.SOURCE_BIOMETRIC,
                 ProtectionClock.elapsedRealtime(),
                 ProtectionClock.bootCount(context),
                 proof.copyOf()
@@ -53,9 +48,40 @@ internal class OwnerAuthenticationProof private constructor(
             return deviceCredential(context)
         }
 
+        fun fromKeyguardDismissSuccess(context: Context): OwnerAuthenticationProof =
+            OwnerAuthenticationProof(
+                OwnerAuthenticationProofPolicy.SOURCE_KEYGUARD_DISMISS_SUCCESS,
+                ProtectionClock.elapsedRealtime(),
+                ProtectionClock.bootCount(context),
+                null
+            )
+
+        /**
+         * Accepts only a fresh locked-to-unlocked transition observed by FSAA
+         * while a secure Android credential is configured. This covers a user
+         * unlocking through the system Keyguard UI instead of the app-requested
+         * requestDismissKeyguard callback.
+         */
+        fun fromObservedKeyguardUnlock(
+            context: Context,
+            keyguardWasObservedLocked: Boolean
+        ): OwnerAuthenticationProof? {
+            val keyguard = context.getSystemService(KeyguardManager::class.java)
+            if (!OwnerAuthenticationProofPolicy.isObservedKeyguardUnlockEligible(
+                    keyguardWasObservedLocked, keyguard.isKeyguardLocked, keyguard.isDeviceSecure
+                )
+            ) return null
+            return OwnerAuthenticationProof(
+                OwnerAuthenticationProofPolicy.SOURCE_KEYGUARD_UNLOCK_OBSERVED,
+                ProtectionClock.elapsedRealtime(),
+                ProtectionClock.bootCount(context),
+                null
+            )
+        }
+
         private fun deviceCredential(context: Context): OwnerAuthenticationProof =
             OwnerAuthenticationProof(
-                SOURCE_DEVICE_CREDENTIAL,
+                OwnerAuthenticationProofPolicy.SOURCE_DEVICE_CREDENTIAL,
                 ProtectionClock.elapsedRealtime(),
                 ProtectionClock.bootCount(context),
                 null
@@ -65,6 +91,23 @@ internal class OwnerAuthenticationProof private constructor(
 
 internal object OwnerAuthenticationProofPolicy {
     const val MAX_AGE_MS = 30_000L
+    const val SOURCE_BIOMETRIC = "biometric_keystore"
+    const val SOURCE_DEVICE_CREDENTIAL = "android_device_credential"
+    const val SOURCE_KEYGUARD_DISMISS_SUCCESS = "android_keyguard_dismiss_success"
+    const val SOURCE_KEYGUARD_UNLOCK_OBSERVED = "android_keyguard_unlock_observed"
+
+    fun isObservedKeyguardUnlockEligible(
+        keyguardWasObservedLocked: Boolean,
+        keyguardIsCurrentlyLocked: Boolean,
+        secureDeviceCredentialConfigured: Boolean
+    ): Boolean = keyguardWasObservedLocked && !keyguardIsCurrentlyLocked && secureDeviceCredentialConfigured
+
+    fun isValidProofSource(source: String, biometricMacProofSize: Int?): Boolean = when (source) {
+        SOURCE_BIOMETRIC -> biometricMacProofSize == 32
+        SOURCE_DEVICE_CREDENTIAL, SOURCE_KEYGUARD_DISMISS_SUCCESS,
+        SOURCE_KEYGUARD_UNLOCK_OBSERVED -> biometricMacProofSize == null
+        else -> false
+    }
 
     fun isFresh(
         issuedElapsedRealtimeMs: Long,

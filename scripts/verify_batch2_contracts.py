@@ -181,9 +181,11 @@ checks = {
         and "owner_authenticated_alarm_stopped" in (APP / "OwnerAuthenticationCoordinator.kt").read_text(encoding="utf-8")
         and "owner_biometric_failed" in dashboard
         and "AuthenticationThrottle.remainingMs" in dashboard,
-    "front-camera capture is explicitly owner-enabled and permission-gated":
+    "front-camera capture is explicitly owner-enabled and permission-gated through the single permission center":
         "Enable front-camera photo evidence?" in settings
-        and "requestCameraEvidencePermission.launch(Manifest.permission.CAMERA)" in settings
+        and "Intent(this, MyPermissionsActivity::class.java)" in settings
+        and "requestCameraEvidencePermission" not in settings
+        and "cameraRequest.launch(Manifest.permission.CAMERA)" in (APP / "MyPermissionsActivity.kt").read_text(encoding="utf-8")
         and "CameraEvidencePolicy.shouldCapture(true, permissionGranted, authenticationSucceeded, visible, authenticationFailed = !authenticationSucceeded)" in camera_capture,
     "camera photo files are encrypted and integrity checked with bounded retention":
         "AES/GCM/NoPadding" in camera_vault and "AndroidKeyStore" in camera_vault

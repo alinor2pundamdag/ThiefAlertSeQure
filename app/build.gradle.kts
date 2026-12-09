@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -17,6 +19,7 @@ android {
     namespace = "com.thiefalertsequre.app"
     compileSdk = 36
     defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         applicationId = "com.thiefalertsequre.app"
         minSdk = 26
         targetSdk = 36
@@ -59,14 +62,19 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
     androidResources { noCompress += "opus" }
     testOptions {
-        testBuildType = "release"
+        // Instrumentation remains available for a physical owner device; no emulator job is configured.
+        testBuildType = "debug"
         unitTests.isReturnDefaultValues = true
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.fromTarget("17")
+    }
+}
 
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
@@ -77,6 +85,11 @@ androidComponents {
     }
 }
 
+dependencyLocking {
+    // Pin direct and transitive artifacts used by each resolved app configuration.
+    lockAllConfigurations()
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-ktx:1.10.0")
@@ -85,8 +98,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("com.google.android.material:material:1.12.0")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("junit:junit:4.13.2")
-    // Owner-directed policy: retained androidTest source is dormant; no runner or
-    // instrumentation dependencies are configured or compiled in this project task.
 }
-

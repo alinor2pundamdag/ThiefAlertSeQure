@@ -55,11 +55,24 @@ internal object CameraEvidenceCapture {
     fun captureAfterSuccessfulAuthentication(activity: Activity) =
         capture(activity, "successful_owner_authentication", authenticationSucceeded = true)
 
-    fun captureAfterFailedAuthentication(activity: Activity, source: String, onComplete: (() -> Unit)? = null) =
-        capture(activity, "failed_" + source.take(40), authenticationSucceeded = false, onComplete = onComplete)
+    fun captureAfterFailedAuthentication(activity: Activity, source: String, onComplete: (() -> Unit)? = null) {
+        capture(
+            activity,
+            "failed_" + source.take(40),
+            authenticationSucceeded = false,
+            onComplete = onComplete,
+            onResult = { saved ->
+                if (!saved) queueFailedAuthenticationCapture(activity, source, 1)
+            }
+        )
+    }
 
-    fun queueFailedDeviceCredentialCapture(context: Context, failedAttempts: Int) {
+    fun queueFailedDeviceCredentialCapture(context: Context, failedAttempts: Int) =
+        queueFailedAuthenticationCapture(context, "device_credential", failedAttempts)
+
+    private fun queueFailedAuthenticationCapture(context: Context, source: String, failedAttempts: Int) {
         if (!isEnabled(context) ||
+            !context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT) ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
             ProtectionStore(context).read().mode != ProtectionMode.ALARM_TRIGGERED
         ) return
@@ -68,11 +81,14 @@ internal object CameraEvidenceCapture {
             SafePreferences.int(prefs, KEY_PENDING_FAILURE_COUNT, 0) + 1,
             failedAttempts.coerceAtLeast(1)
         )
-        prefs.edit()
-            .putString(KEY_PENDING_FAILURE_SOURCE, "device_credential")
+        val saved = prefs.edit()
+            .putString(KEY_PENDING_FAILURE_SOURCE, source.take(40))
             .putLong(KEY_PENDING_FAILURE_AT, System.currentTimeMillis())
             .putInt(KEY_PENDING_FAILURE_COUNT, nextCount)
             .commit()
+        if (!saved) {
+            recordFailure(context.applicationContext, "camera_evidence_pending_failure_queue_failed", "Could not persist a failed authentication event for a later visible camera retry")
+        }
     }
 
     fun hasPendingFailedAuthentication(context: Context): Boolean {
@@ -83,7 +99,7 @@ internal object CameraEvidenceCapture {
     fun capturePendingFailedAuthentication(activity: Activity, onComplete: () -> Unit) {
         val prefs = activity.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
         val source = SafePreferences.string(prefs, KEY_PENDING_FAILURE_SOURCE, null)
-        if (source == null) { onComplete(); return }
+        if (source == null || inFlight.get()) { onComplete(); return }
         val pendingAt = SafePreferences.long(prefs, KEY_PENDING_FAILURE_AT, 0L)
         val now = System.currentTimeMillis()
         if (pendingAt <= 0L || now < pendingAt || now - pendingAt > 10L * 60L * 1000L) {
@@ -94,23 +110,62 @@ internal object CameraEvidenceCapture {
             return
         }
         val failureCount = SafePreferences.int(prefs, KEY_PENDING_FAILURE_COUNT, 1).coerceAtLeast(1)
-        if (!prefs.edit().remove(KEY_PENDING_FAILURE_SOURCE).remove(KEY_PENDING_FAILURE_AT)
-                .remove(KEY_PENDING_FAILURE_COUNT).commit()) {
-            recordFailure(activity.applicationContext, "camera_evidence_pending_failure_consume_failed", "Could not safely consume a queued device-credential failure capture")
-            onComplete()
-            return
-        }
-        capture(activity, "failed_" + source + "_attempts_" + failureCount, authenticationSucceeded = false, onComplete = onComplete)
+        // Keep the durable queue until an encrypted photo is actually committed.
+        // A newer failure arriving during capture must not be erased by the older save.
+        val retryNewerPending = AtomicBoolean(false)
+        capture(
+            activity,
+            "failed_" + source + "_attempts_" + failureCount,
+            authenticationSucceeded = false,
+            isPendingRetry = true,
+            onComplete = {
+                if (retryNewerPending.get() &&
+                    hasPendingFailedAuthentication(activity) &&
+                    isActivityVisible(activity)
+                ) {
+                    capturePendingFailedAuthentication(activity) {}
+                }
+                onComplete()
+            },
+            onResult = { saved ->
+                if (saved) {
+                    val latestSource = SafePreferences.string(prefs, KEY_PENDING_FAILURE_SOURCE, null)
+                    val latestAt = SafePreferences.long(prefs, KEY_PENDING_FAILURE_AT, 0L)
+                    val latestCount = SafePreferences.int(prefs, KEY_PENDING_FAILURE_COUNT, 0)
+                    if (latestSource == source && latestAt == pendingAt && latestCount == failureCount) {
+                        if (!prefs.edit().remove(KEY_PENDING_FAILURE_SOURCE).remove(KEY_PENDING_FAILURE_AT)
+                                .remove(KEY_PENDING_FAILURE_COUNT).commit()
+                        ) {
+                            recordFailure(activity.applicationContext, "camera_evidence_pending_failure_clear_failed", "Photo was saved, but the pending failure marker could not be cleared")
+                        }
+                    } else if (latestSource != null) {
+                        retryNewerPending.set(true)
+                        recordFailure(activity.applicationContext, "camera_evidence_pending_failure_updated_during_capture", "A newer failed authentication event arrived during capture and remains queued")
+                    }
+                } else {
+                    recordFailure(activity.applicationContext, "camera_evidence_pending_failure_retained", "No encrypted photo was committed; the pending native-credential failure remains queued for a later visible retry")
+                }
+            }
+        )
     }
 
     private fun capture(
         activity: Activity,
         trigger: String,
         authenticationSucceeded: Boolean,
-        onComplete: (() -> Unit)? = null
+        onComplete: (() -> Unit)? = null,
+        onResult: ((Boolean) -> Unit)? = null,
+        isPendingRetry: Boolean = false
     ) {
         val app = activity.applicationContext
-        if (!isEnabled(app)) { onComplete?.invoke(); return }
+        fun completeWithoutCapture() {
+            runCatching { onResult?.invoke(false) }
+            if (!isPendingRetry && hasPendingFailedAuthentication(app) && isActivityVisible(activity)) {
+                runCatching { capturePendingFailedAuthentication(activity) {} }
+            }
+            runCatching { onComplete?.invoke() }
+        }
+        if (!isEnabled(app)) { completeWithoutCapture(); return }
         val permissionGranted = ContextCompat.checkSelfPermission(
             activity, Manifest.permission.CAMERA
         ) == PackageManager.PERMISSION_GRANTED
@@ -119,19 +174,19 @@ internal object CameraEvidenceCapture {
             recordFailure(app, if (!permissionGranted) "camera_evidence_permission_missing"
                 else "camera_evidence_activity_not_visible",
                 "Front-camera evidence was skipped; authentication state was not changed")
-            onComplete?.invoke()
+            completeWithoutCapture()
             return
         }
         if (!inFlight.compareAndSet(false, true)) {
             recordFailure(app, "camera_evidence_capture_busy", "A previous front-camera evidence capture is still completing")
-            onComplete?.invoke()
+            completeWithoutCapture()
             return
         }
 
         val manager = app.getSystemService(CameraManager::class.java) ?: run {
             inFlight.set(false)
             recordFailure(app, "camera_evidence_camera_service_missing", "Android did not expose the camera system service")
-            onComplete?.invoke()
+            completeWithoutCapture()
             return
         }
         // If the device exposes multiple front cameras, choose the one with
@@ -152,7 +207,7 @@ internal object CameraEvidenceCapture {
         if (cameraId == null) {
             inFlight.set(false)
             recordFailure(app, "camera_evidence_front_camera_unavailable", "No front-facing camera was reported by Android")
-            onComplete?.invoke()
+            completeWithoutCapture()
             return
         }
 
@@ -160,7 +215,7 @@ internal object CameraEvidenceCapture {
         if (characteristics == null) {
             inFlight.set(false)
             recordFailure(app, "camera_evidence_characteristics_unavailable", "Android did not return front-camera characteristics")
-            onComplete?.invoke()
+            completeWithoutCapture()
             return
         }
         val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
@@ -171,7 +226,7 @@ internal object CameraEvidenceCapture {
         if (size == null) {
             inFlight.set(false)
             recordFailure(app, "camera_evidence_jpeg_unavailable", "Front camera does not expose a JPEG output size")
-            onComplete?.invoke()
+            completeWithoutCapture()
             return
         }
 
@@ -183,7 +238,7 @@ internal object CameraEvidenceCapture {
             inFlight.set(false)
             thread.quitSafely()
             recordFailure(app, "camera_evidence_reader_failed", "Android could not create a bounded JPEG image reader")
-            onComplete?.invoke()
+            completeWithoutCapture()
             return
         }
 
@@ -215,10 +270,16 @@ internal object CameraEvidenceCapture {
                 }
             }
             if (event != null) recordFailure(app, event, detail)
-            inFlight.set(false)
             thread.quitSafely()
             resumeFlashIfAlarmStillLatched()
-            onComplete?.let { callback -> Handler(Looper.getMainLooper()).post { callback() } }
+            Handler(Looper.getMainLooper()).post {
+                runCatching { onResult?.invoke(event == null) }
+                inFlight.set(false)
+                if (!isPendingRetry && hasPendingFailedAuthentication(app) && isActivityVisible(activity)) {
+                    runCatching { capturePendingFailedAuthentication(activity) {} }
+                }
+                runCatching { onComplete?.invoke() }
+            }
         }
 
         lifecycleObserver = LifecycleEventObserver { _, event ->

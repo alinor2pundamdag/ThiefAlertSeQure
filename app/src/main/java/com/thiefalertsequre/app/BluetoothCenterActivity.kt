@@ -32,13 +32,7 @@ class BluetoothCenterActivity : FragmentActivity() {
         threadName = "bluetooth-center-diagnostics"
     )
     private val diagnosticsRunning = AtomicBoolean(false)
-    private var enableAfterPermission = false
     private var stopRangingQuery: (() -> Unit)? = null
-    private val connectPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            if (enableAfterPermission) enableA2() else showTrustedDevicePicker()
-        } else render()
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); render() }
 
@@ -79,7 +73,7 @@ class BluetoothCenterActivity : FragmentActivity() {
         ))
         addTrustedDeviceSection()
         if (!snapshot.connectPermissionGranted && Build.VERSION.SDK_INT >= 31) {
-            root.addView(button("Grant Bluetooth Connect permission") { connectPermission.launch(Manifest.permission.BLUETOOTH_CONNECT) }, matchWrap())
+            root.addView(button("Open My Permissions • Bluetooth Connect") { startActivity(Intent(this, MyPermissionsActivity::class.java)) }, matchWrap())
             root.addView(space(8))
         }
         root.addView(button("Open Android Bluetooth settings") { AndroidDeviceCompatibility.open(this, Intent(Settings.ACTION_BLUETOOTH_SETTINGS), Intent(Settings.ACTION_SETTINGS)) }, matchWrap())
@@ -212,8 +206,7 @@ class BluetoothCenterActivity : FragmentActivity() {
 
     private fun requestTrustedDevicePicker() {
         if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-            enableAfterPermission = false
-            connectPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            startActivity(Intent(this, MyPermissionsActivity::class.java))
         } else showTrustedDevicePicker()
     }
 
@@ -298,15 +291,13 @@ class BluetoothCenterActivity : FragmentActivity() {
             }
         }
         if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-            enableAfterPermission = true
-            connectPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            startActivity(Intent(this, MyPermissionsActivity::class.java))
             return
         }
         enableA2()
     }
 
     private fun enableA2() {
-        enableAfterPermission = false
         val prefs = getSharedPreferences(ProtectionMonitorService.PREFS, MODE_PRIVATE)
         when (val registry = TrustedBluetoothRegistry.readResult(prefs)) {
             is PreferenceRead.Corrupt -> {
@@ -446,7 +437,7 @@ class BluetoothCenterActivity : FragmentActivity() {
                         try {
                             val report = RootCapabilityInspector.verifyRootAuthorization()
                             val diagnostics = if (report.isRootAuthorized) {
-                                RootCapabilityInspector.collectBluetoothDiagnostics()
+                                RootCapabilityInspector.collectBluetoothDiagnostics(report)
                             } else report.detail
                             val output = buildString {
                                 append("Root status: " + report.status + "\n" + report.detail)

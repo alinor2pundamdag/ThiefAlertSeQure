@@ -26,13 +26,13 @@ data class SetupSnapshot(val items:List<SetupItem>){
 object SetupStatusSnapshot {
  fun read(c:Context):SetupSnapshot{
   val x=mutableListOf<SetupItem>();val alarm=c.getSystemService(AlarmManager::class.java)
-  if(Build.VERSION.SDK_INT>=31){val ok=runCatching{alarm.canScheduleExactAlarms()}.getOrDefault(false);x+=SetupItem("exact","Exact 10-second alarm access",if(ok)SetupState.VERIFIED else SetupState.ACTION_REQUIRED,if(ok)"Android confirms exact-alarm scheduling access." else "Android has not granted exact-alarm special access.")}else x+=SetupItem("exact","Exact alarm access",SetupState.UNSUPPORTED,"No separate access gate on this Android version.")
+  if(Build.VERSION.SDK_INT>=31){val ok=runCatching{alarm.canScheduleExactAlarms()}.getOrDefault(false);x+=SetupItem("exact","Exact alarm scheduling access",if(ok)SetupState.VERIFIED else SetupState.ACTION_REQUIRED,if(ok)"Android confirms exact-alarm scheduling access." else "Android has not granted exact-alarm special access.")}else x+=SetupItem("exact","Exact alarm access",SetupState.UNSUPPORTED,"No separate access gate on this Android version.")
   val notifs=runCatching{NotificationManagerCompat.from(c).areNotificationsEnabled()}.getOrDefault(false)
   x+=NotificationSetupStatusPolicy.appNotifications(notifs)
   val alarmChannel=runCatching{c.getSystemService(NotificationManager::class.java).getNotificationChannel(AlarmService.CHANNEL_ID)}.getOrNull()
   x+=NotificationSetupStatusPolicy.alarmChannel(alarmChannel?.importance)
   val fullScreenAccess=Build.VERSION.SDK_INT<34||runCatching{c.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()}.getOrDefault(false)
-  x+=FullScreenSetupStatusPolicy.evaluate(Build.VERSION.SDK_INT,fullScreenAccess)
+  x+=FullScreenSetupStatusPolicy.evaluate(Build.VERSION.SDK_INT,fullScreenAccess,AlarmPresentationSettings.isFsaaEnabled(c))
   if(Build.VERSION.SDK_INT>=23){val ok=runCatching{c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)}.getOrDefault(false);x+=SetupItem("battery","Battery optimization exemption",if(ok)SetupState.VERIFIED else SetupState.ACTION_REQUIRED,if(ok)"Android confirms exemption." else "App remains subject to battery optimization.")}
   val lock=runCatching{c.getSystemService(KeyguardManager::class.java).isDeviceSecure}.getOrDefault(false);x+=SetupItem("lock","Secure device lock",if(lock)SetupState.VERIFIED else SetupState.ACTION_REQUIRED,if(lock)"Android confirms a secure lock." else "No secure PIN, pattern, or password is configured.")
   OemBackgroundSetupPolicy.evaluate(Build.MANUFACTURER, Build.BRAND)?.let(x::add)
@@ -59,15 +59,8 @@ object SetupStatusSnapshot {
   return SetupSnapshot(x)
  }
  fun action(c:Context,id:String):Intent?=when(id){
- "exact"->if(Build.VERSION.SDK_INT>=31)Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:${c.packageName}"))else null
- "notifications"->Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,c.packageName)
- "alarm_channel"->Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,c.packageName).putExtra(Settings.EXTRA_CHANNEL_ID,AlarmService.CHANNEL_ID)
- "fullscreen"->if(Build.VERSION.SDK_INT>=34)Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:${c.packageName}"))else null
- "battery"->if(Build.VERSION.SDK_INT>=23)Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:${c.packageName}"))else null
- "oem_background"->Intent(Settings.ACTION_SETTINGS)
- "lock"->Intent(Settings.ACTION_SECURITY_SETTINGS)
+ "exact","notifications","alarm_channel","fullscreen","battery","oem_background","lock","bt_permission"->Intent(c,MyPermissionsActivity::class.java)
  "bt"->Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
- "bt_permission"->Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:${c.packageName}"))
  "monitor"->Intent(c,SettingsActivity::class.java)
  "a2"->Intent(c,BluetoothCenterActivity::class.java)
  else->null}

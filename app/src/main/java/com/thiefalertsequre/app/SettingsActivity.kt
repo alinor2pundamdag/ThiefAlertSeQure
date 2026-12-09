@@ -92,36 +92,6 @@ class SettingsActivity : FragmentActivity() {
     private val importConfigurationBackup = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) promptEvidenceBackupPassword("Decrypt app configuration backup") { password -> restoreConfigurationBackup(uri, password) } }
-    private val requestEvidenceLocation = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        if (grants.values.any { it }) saveLastKnownEvidenceLocation()
-        else android.widget.Toast.makeText(this, "Location permission was not granted; no location was saved.", android.widget.Toast.LENGTH_LONG).show()
-    }
-    private val requestCurrentEvidenceLocation = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        if (grants.values.any { it }) requestFreshEvidenceLocation()
-        else android.widget.Toast.makeText(this, "Location permission was not granted; no current location was requested.", android.widget.Toast.LENGTH_LONG).show()
-    }
-    private val requestCameraEvidencePermission = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            if (CameraEvidenceCapture.setEnabled(this, true)) {
-                LocalTamperHistory.record(this, "camera_evidence_opted_in", "Owner enabled front-camera photo evidence for successful and failed authentication events")
-                android.widget.Toast.makeText(this, "Front-camera evidence enabled. Photos may be captured after failed in-app biometric attempts and successful owner authentication.", android.widget.Toast.LENGTH_LONG).show()
-            } else {
-                CameraEvidenceCapture.setEnabled(this, false)
-                android.widget.Toast.makeText(this, "Android permission was granted, but the app could not save the evidence setting. The feature remains OFF.", android.widget.Toast.LENGTH_LONG).show()
-            }
-        } else {
-            CameraEvidenceCapture.setEnabled(this, false)
-            LocalTamperHistory.record(this, "camera_evidence_permission_denied", "Front-camera evidence remains disabled because CAMERA permission was not granted")
-            android.widget.Toast.makeText(this, "Camera permission was not granted; front-camera evidence remains OFF.", android.widget.Toast.LENGTH_LONG).show()
-        }
-        render()
-    }
     private val exportCameraEvidence = registerForActivityResult(
         ActivityResultContracts.CreateDocument("image/jpeg")
     ) { uri ->
@@ -129,12 +99,14 @@ class SettingsActivity : FragmentActivity() {
         pendingCameraEvidenceExportId = null
         if (uri != null && id != null) writeCameraEvidenceExport(uri, id)
     }
-    private val notificationPermission = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { renderStatus() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedSection = intent.getStringExtra(EXTRA_SECTION)
+        if (requestedSection in setOf(SECTION_NOTIFICATIONS, SECTION_ALARM_ACCESS, SECTION_APP_PERMISSIONS)) {
+            startActivity(Intent(this, MyPermissionsActivity::class.java))
+            finish()
+            return
+        }
         if (requestedSection == null) {
             startActivity(Intent(this, SettingsDirectoryActivity::class.java))
             finish()
@@ -213,35 +185,25 @@ class SettingsActivity : FragmentActivity() {
         root.addView(action("Check for official updates") { checkForOfficialUpdate() })
         root.addView(space(22))
 
-        val backgroundHeading = text("MANUFACTURER BACKGROUND PROTECTION", 11f, R.color.tas_primary, true)
-        sectionAnchors[SECTION_BACKGROUND] = backgroundHeading
-        root.addView(backgroundHeading)
-        root.addView(space(8))
-        root.addView(text(
-            AndroidDeviceCompatibility.backgroundSettingsGuide(Build.MANUFACTURER, Build.BRAND),
-            13f, R.color.tas_muted
-        ))
-        root.addView(space(10))
-        renderAppLaunchManagementSection()
-        addSystemSettingAction(
-            "Open app battery/background settings",
-            "Background and auto-start controls",
-            AndroidDeviceCompatibility.backgroundSettingsGuide(Build.MANUFACTURER, Build.BRAND)
-        ) { openAppBatterySettings() }
-        addSystemSettingAction("Battery optimization — allow unrestricted", "Battery optimization", "Choose Unrestricted / Don't optimize for ThiefAlertSeQure if offered. Android 8–10 generally expose the battery-optimization list; Android 11+ may also show per-app battery controls. OEM battery managers can add separate auto-start/background controls. This reduces Doze restrictions but cannot prevent Force stop or guarantee the OEM keeps every process alive.") { requestIgnoreBatteryOptimization() }
-        addSystemSettingAction("Lock app in Recent apps — instructions", "Recent-app lock", "Open Recents, find ThiefAlertSeQure, then use the app-card menu or manufacturer-specific swipe gesture to choose Lock / Keep open if available. This is an OEM convenience feature, not a security guarantee.") { showRecentAppsTutorial() }
-        root.addView(space(22))
-
         val alarmPresentationHeading = text("ALARM PRESENTATION", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_ALARM_DISPLAY] = alarmPresentationHeading
         root.addView(alarmPresentationHeading)
         root.addView(space(8))
         root.addView(text(
-            "Choose independently whether the full-screen alarm presentation and automatic device locking are used. Turning either option OFF does not disable charger monitoring, the ten-second unplug grace period, alarm audio, or owner authentication. Android still controls full-screen notification eligibility and Device Admin consent.",
+            "Choose whether the original full-screen HTML alarm presentation appears during an active alarm. This setting is independent of automatic device locking, which is managed under SCREEN LOCK & DEVICE ADMIN. Turning FSAA OFF does not disable charger monitoring, the single ten-second unplug grace period, alarm audio, CFA flash, haptics, or owner authentication. Android still controls full-screen notification eligibility.",
             13f, R.color.tas_muted
         ))
+        val notificationManager = getSystemService(android.app.NotificationManager::class.java)
         val fullScreenAccessGranted = Build.VERSION.SDK_INT < 34 ||
-            getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()
+            runCatching { notificationManager.canUseFullScreenIntent() }.getOrDefault(false)
+        val alarmChannelImportance = runCatching {
+            notificationManager.getNotificationChannel(AlarmService.CHANNEL_ID)?.importance
+        }.getOrNull()
+        val appNotificationsEnabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
+        val fsaaRuntimeReady = fullScreenAccessGranted &&
+            appNotificationsEnabled &&
+            alarmChannelImportance != null &&
+            alarmChannelImportance >= android.app.NotificationManager.IMPORTANCE_HIGH
         val fsaaSwitch = Switch(this).apply {
             text = "FSAA lock-screen presentation"
             isChecked = AlarmPresentationSettings.isFsaaEnabled(this@SettingsActivity)
@@ -256,11 +218,33 @@ class SettingsActivity : FragmentActivity() {
                     android.widget.Toast.makeText(this@SettingsActivity, "Could not save FSAA presentation setting.", android.widget.Toast.LENGTH_LONG).show()
                 } else {
                     if (ProtectionStore(this@SettingsActivity).read().mode == ProtectionMode.ALARM_TRIGGERED) {
-                        runCatching {
+                        val refresh = runCatching {
                             ContextCompat.startForegroundService(
                                 this@SettingsActivity,
                                 Intent(this@SettingsActivity, AlarmService::class.java).setAction(AlarmService.ACTION_REFRESH_OUTPUTS)
                             )
+                        }
+                        if (refresh.isFailure) {
+                            val error = refresh.exceptionOrNull()
+                            val rolledBack = AlarmPresentationSettings.setFsaaEnabled(this@SettingsActivity, !enabled)
+                            val restoredValue = AlarmPresentationSettings.isFsaaEnabled(this@SettingsActivity)
+                            restoring = true
+                            isChecked = restoredValue
+                            restoring = false
+                            LocalTamperHistory.record(
+                                this@SettingsActivity,
+                                "fsaa_setting_refresh_failed",
+                                "Could not dispatch active-alarm FSAA refresh; setting rollback=" + rolledBack +
+                                    "; error=" + (error?.javaClass?.simpleName ?: "unknown") +
+                                    ": " + (error?.message ?: "unknown")
+                            )
+                            android.widget.Toast.makeText(
+                                this@SettingsActivity,
+                                if (rolledBack) "FSAA change was not applied to the active alarm. Previous setting restored."
+                                else "FSAA refresh failed and the previous setting could not be restored. Check Security History.",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                            return@setOnCheckedChangeListener
                         }
                     }
                     render()
@@ -269,41 +253,34 @@ class SettingsActivity : FragmentActivity() {
         }
         root.addView(fsaaSwitch, matchWrap())
         root.addView(space(6))
-        val autoLockSwitch = Switch(this).apply {
-            text = "Automatic screen lock (Device Admin required)"
-            isChecked = AlarmPresentationSettings.isAutomaticScreenLockEnabled(this@SettingsActivity)
-            contentDescription = "Automatic screen lock ON/OFF"
-            var restoring = false
-            setOnCheckedChangeListener { _, enabled ->
-                if (restoring) return@setOnCheckedChangeListener
-                if (!AlarmPresentationSettings.setAutomaticScreenLockEnabled(this@SettingsActivity, enabled)) {
-                    restoring = true
-                    isChecked = !enabled
-                    restoring = false
-                    android.widget.Toast.makeText(this@SettingsActivity, "Could not save automatic screen-lock setting.", android.widget.Toast.LENGTH_LONG).show()
-                } else {
-                    render()
-                }
-            }
-        }
-        root.addView(autoLockSwitch, matchWrap())
-        root.addView(space(6))
         val fsaaEnabled = AlarmPresentationSettings.isFsaaEnabled(this)
+        val alarmStateForFsaa = ProtectionStore(this).read()
+        val activeAlarmAt = if (alarmStateForFsaa.mode == ProtectionMode.ALARM_TRIGGERED) {
+            alarmStateForFsaa.changedAtEpochMs
+        } else 0L
+        val fsaaDiagnostics = getSharedPreferences(FsaaAlarmActivity.DIAGNOSTICS_PREFS, MODE_PRIVATE)
         val fsaaStateLabel = when {
-            !fsaaEnabled -> "FSAA PRESENTATION: OFF • alarm notification remains available"
-            fullScreenAccessGranted -> "FSAA PRESENTATION: ON • Android access available"
-            else -> "FSAA PRESENTATION: ON • Android full-screen access required"
+            !fsaaEnabled -> "FSAA PRESENTATION: OFF • HTML presentation is disabled; other alarm outputs remain independent"
+            activeAlarmAt > 0L && fsaaDiagnostics.getLong(FsaaAlarmActivity.KEY_LAST_HTML_LOADED_ALARM_AT, 0L) == activeAlarmAt ->
+                "FSAA PRESENTATION: ACTIVE • the HTML page finished loading for this alarm"
+            activeAlarmAt > 0L && fsaaDiagnostics.getLong(FsaaAlarmActivity.KEY_LAST_HTML_LOAD_FAILED_ALARM_AT, 0L) == activeAlarmAt ->
+                "FSAA PRESENTATION: FAILED • Activity launched but the HTML page failed to load; inspect Security History"
+            activeAlarmAt > 0L && fsaaDiagnostics.getLong(FsaaAlarmActivity.KEY_LAST_LAUNCH_ALARM_AT, 0L) == activeAlarmAt ->
+                "FSAA PRESENTATION: LAUNCHED • Activity received; waiting for the HTML page to finish loading"
+            activeAlarmAt > 0L && fsaaDiagnostics.getLong(FsaaAlarmActivity.KEY_LAST_NOTIFICATION_FAILED_ALARM_AT, 0L) == activeAlarmAt ->
+                "FSAA PRESENTATION: FAILED • Android rejected the alarm notification update; inspect Security History"
+            !fsaaRuntimeReady ->
+                if (!appNotificationsEnabled) "FSAA PRESENTATION: ON BUT BLOCKED • enable app notifications in Android Settings"
+                else if (!fullScreenAccessGranted) "FSAA PRESENTATION: ON BUT BLOCKED • grant Full-screen intent access in Android Settings"
+                else "FSAA PRESENTATION: ON BUT BLOCKED • set the Anti-theft alarm channel to HIGH importance"
+            activeAlarmAt > 0L && fsaaDiagnostics.getLong(FsaaAlarmActivity.KEY_LAST_LAUNCH_NOT_OBSERVED_ALARM_AT, 0L) == activeAlarmAt ->
+                "FSAA PRESENTATION: FAILED • Android did not deliver the Activity while the screen was locked/off; inspect Security History"
+            activeAlarmAt > 0L && fsaaDiagnostics.getLong(FsaaAlarmActivity.KEY_LAST_NOTIFICATION_POSTED_ALARM_AT, 0L) == activeAlarmAt ->
+                "FSAA PRESENTATION: POSTED • Full-screen notification sent; Activity launch is not yet confirmed"
+            activeAlarmAt > 0L -> "FSAA PRESENTATION: NOT DISPATCHED • alarm is active but no FSAA notification post is confirmed"
+            else -> "FSAA PRESENTATION: ARMED • activates only when the alarm is latched; Android notification gates are ready"
         }
         root.addView(text(fsaaStateLabel, 13f, R.color.tas_primary, true))
-        val autoLockEnabled = AlarmPresentationSettings.isAutomaticScreenLockEnabled(this)
-        val deviceAdminActive = getSystemService(android.app.admin.DevicePolicyManager::class.java)
-            .isAdminActive(ComponentName(this, ThiefAlertAdminReceiver::class.java))
-        val autoLockStateLabel = when {
-            !autoLockEnabled -> "AUTOMATIC SCREEN LOCK: OFF"
-            deviceAdminActive -> "AUTOMATIC SCREEN LOCK: ON"
-            else -> "AUTOMATIC SCREEN LOCK: ON • Device Admin activation required"
-        }
-        root.addView(text(autoLockStateLabel, 13f, R.color.tas_primary, true))
         root.addView(space(10))
         val soundsFlashHeading = text("ALARM FLASH ALERT", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_SOUNDS_FLASH] = soundsFlashHeading
@@ -408,38 +385,60 @@ class SettingsActivity : FragmentActivity() {
         sectionAnchors[SECTION_SYSTEM] = moreHeading
         root.addView(moreHeading)
         root.addView(space(10))
-        val notificationsHeading = text("NOTIFICATIONS & CHANNELS", 11f, R.color.tas_primary, true)
-        sectionAnchors[SECTION_NOTIFICATIONS] = notificationsHeading
-        root.addView(notificationsHeading)
+        val permissionsHeading = text("ANDROID PERMISSIONS & SPECIAL ACCESS", 11f, R.color.tas_primary, true)
+        sectionAnchors[SECTION_NOTIFICATIONS] = permissionsHeading
+        sectionAnchors[SECTION_ALARM_ACCESS] = permissionsHeading
+        sectionAnchors[SECTION_APP_PERMISSIONS] = permissionsHeading
+        root.addView(permissionsHeading)
         root.addView(space(6))
-        addSystemSettingAction("Grant notifications permission", "Notifications", "Android 13 (API 33)+ asks for notification permission at runtime. If denied, open App info → Notifications and enable it. Android 8–12 uses per-app notification controls without this runtime prompt. Verify the Anti-theft alarm channel is enabled and allowed to appear on the lock screen.") { requestNotifications() }
-        val alarmAccessHeading = text("ALARM SCHEDULING", 11f, R.color.tas_primary, true)
-        sectionAnchors[SECTION_ALARM_ACCESS] = alarmAccessHeading
-        root.addView(alarmAccessHeading)
+        root.addView(text(
+            "All Android grants and system-controlled access are managed in My Permissions. This avoids duplicate permission requests and keeps live status, explanations, and Android destinations together.",
+            13f, R.color.tas_muted
+        ))
         root.addView(space(6))
-        addSystemSettingAction("Alarms & reminders / exact alarm access", "Exact alarms", "Android 12 (API 31)+ exposes special Alarms & reminders access. Allow ThiefAlertSeQure if listed. Android 8–11 does not expose this special access. Without it, countdown delivery may use fallback scheduling and can be delayed.") { openExactAlarmSettings() }
-        val appPermissionsHeading = text("APP PERMISSIONS", 11f, R.color.tas_primary, true)
-        sectionAnchors[SECTION_APP_PERMISSIONS] = appPermissionsHeading
-        root.addView(appPermissionsHeading)
-        root.addView(space(6))
-        addSystemSettingAction("All app permissions and app information", "App permissions", "Open App info → Permissions and review only permissions requested by this build. The local charger-alarm core does not need contacts, microphone, or SMS. Optional CAMERA permission is requested only after you explicitly enable front-camera photo evidence; photos may be attempted after failed in-app BiometricPrompt matches while the app is visibly resumed and after successful owner authentication; incorrect device PIN/pattern/password attempts are queued through Device Admin watch-login and captured only after the app becomes visible again. Android shows its camera privacy indicator. The optional flashlight uses Android's torch API without opening the camera and does not capture images. Optional coarse/fine location permission is requested only after you explicitly choose a one-shot location snapshot; no background tracking is used. The optional trusted Bluetooth separation alert requests Bluetooth Connect access only when you choose a paired device; it does not scan for nearby devices. Internet access is used only when you manually check for official GitHub updates; the app does not upload protection data. Do not grant unrelated permissions.") { openAppInfo() }
-        addSystemSettingAction("App notification channels and settings", "App notifications", "This opens ThiefAlertSeQure's own notification settings. Enable app notifications and the Anti-theft alarm channel. Android 8+ uses channels; Android 13+ also requires app-level notification permission.") { open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
-        val backgroundSystemHeading = text("BACKGROUND & DND", 11f, R.color.tas_primary, true)
+        addSystemSettingAction("Open My Permissions", "Centralized Android access",
+            "Review and change notifications, alarm-channel importance, exact alarms, FSAA access, secure lock, Device Administrator, camera, Bluetooth, location, battery optimization, and OEM background settings in one place.") {
+            startActivity(Intent(this, MyPermissionsActivity::class.java))
+        }
+        val backgroundSystemHeading = text("DO NOT DISTURB", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_BACKGROUND_SYSTEM] = backgroundSystemHeading
         root.addView(backgroundSystemHeading)
         root.addView(space(6))
-        addSystemSettingAction("Battery and background restrictions", "Background activity", "Review ThiefAlertSeQure battery usage and select Unrestricted / Allow background activity where available. Android 8+ applies background execution limits; Android 9+ adds stricter standby behavior; Android 12+ exposes additional battery controls; Android 13–15 may apply OEM restrictions. Keep the persistent protection notification enabled. No setting overrides Force stop.") { openBatterySettings() }
         addSystemSettingAction("Do Not Disturb settings", "Do Not Disturb", "Review DND mode, schedules, and permitted alarm interruptions. The alarm uses Android alarm audio usage, but DND policy, silent mode, and OEM behavior can still affect audible output. Allow alarms during DND if you require alarm audio to remain audible.") { openDndSettings() }
-        addSystemSettingAction("Android full-screen intent access (system permission)", "Full-screen intent permission",
-            "This permission is used for the fixed FSAA lock-screen presentation while the anti-theft alarm is active. On Android 14+, Android may deny access based on alarm/calling eligibility. If access is unavailable, the ongoing high-priority alarm notification and sound still operate; the countdown and native device-lock behavior remain independent.") { openFullScreenIntentSettings() }
         val securityHeading = text("SCREEN LOCK & DEVICE ADMIN", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_SECURITY] = securityHeading
         root.addView(securityHeading)
         root.addView(space(6))
-        addSystemSettingAction("Secure lock screen settings", "Secure device lock",
-            "Set a PIN, pattern, or password in Android Security settings. ThiefAlertSeQure can request the keyguard through the optional active Device Administrator, but it cannot create or read your credential. Keep a secure screen lock configured for owner authentication.") { open(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
-        addSystemSettingAction("Enable automatic alarm screen lock", "Device Administrator",
-            "This opens Android's explicit Device Administrator consent screen. Activate ThiefAlertSeQure only if you want it to call lockNow() when the theft alarm starts. Android may show a warning because the app can lock the screen. You can deactivate it later in Android Security settings. This is not Device Owner enrollment and does not provide kiosk-level control.") { requestDeviceAdministrator() }
+        root.addView(space(8))
+        root.addView(text("Automatic screen lock", 14f, R.color.tas_text, true))
+        root.addView(text("When enabled, the device is locked as the alarm begins. This is separate from FSAA presentation. Android Device Administrator activation is also required.", 13f, R.color.tas_muted))
+        val autoLockSwitch = Switch(this).apply {
+            text = "Automatic screen lock (Device Admin required)"
+            isChecked = AlarmPresentationSettings.isAutomaticScreenLockEnabled(this@SettingsActivity)
+            contentDescription = "Automatic screen lock ON/OFF"
+            var restoring = false
+            setOnCheckedChangeListener { _, enabled ->
+                if (restoring) return@setOnCheckedChangeListener
+                if (!AlarmPresentationSettings.setAutomaticScreenLockEnabled(this@SettingsActivity, enabled)) {
+                    restoring = true
+                    isChecked = !enabled
+                    restoring = false
+                    android.widget.Toast.makeText(this@SettingsActivity, "Could not save automatic screen-lock setting.", android.widget.Toast.LENGTH_LONG).show()
+                } else {
+                    render()
+                }
+            }
+        }
+        root.addView(autoLockSwitch, matchWrap())
+        val autoLockEnabled = AlarmPresentationSettings.isAutomaticScreenLockEnabled(this)
+        val deviceAdminActive = getSystemService(android.app.admin.DevicePolicyManager::class.java)
+            .isAdminActive(ComponentName(this, ThiefAlertAdminReceiver::class.java))
+        val autoLockStateLabel = when {
+            !autoLockEnabled -> "AUTOMATIC SCREEN LOCK: OFF"
+            deviceAdminActive -> "AUTOMATIC SCREEN LOCK: ON"
+            else -> "AUTOMATIC SCREEN LOCK: ON • Device Admin activation required"
+        }
+        root.addView(text(autoLockStateLabel, 13f, R.color.tas_primary, true))
         val audioSettingsHeading = text("ALARM VOLUME", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_AUDIO] = audioSettingsHeading
         root.addView(audioSettingsHeading)
@@ -457,6 +456,34 @@ class SettingsActivity : FragmentActivity() {
             13f, R.color.tas_muted
         ))
         root.addView(space(8))
+        val primarySoundSwitch = Switch(this).apply {
+            text = "Main alarm sound"
+            isChecked = AlarmSoundStore.isAlarmSoundEnabled(this@SettingsActivity)
+            contentDescription = "Main alarm sound ON/OFF"
+            var restoring = false
+            setOnCheckedChangeListener { _, enabled ->
+                if (restoring) return@setOnCheckedChangeListener
+                if (!AlarmSoundStore.setAlarmSoundEnabled(this@SettingsActivity, enabled)) {
+                    restoring = true
+                    isChecked = !enabled
+                    restoring = false
+                    android.widget.Toast.makeText(this@SettingsActivity, "Could not save the main alarm sound setting.", android.widget.Toast.LENGTH_LONG).show()
+                } else {
+                    if (ProtectionStore(this@SettingsActivity).read().mode == ProtectionMode.ALARM_TRIGGERED) {
+                        runCatching {
+                            ContextCompat.startForegroundService(
+                                this@SettingsActivity,
+                                Intent(this@SettingsActivity, AlarmService::class.java).setAction(AlarmService.ACTION_REFRESH_OUTPUTS)
+                            )
+                        }
+                    }
+                    render()
+                }
+            }
+        }
+        root.addView(primarySoundSwitch, matchWrap())
+        root.addView(text("This switch controls only the primary alarm audio. FSAA, CFA flash, haptics, and the optional secondary alert remain independent.", 12f, R.color.tas_muted))
+        root.addView(space(6))
         root.addView(text("Built-in alarm tone: " + AlarmSoundStore.selectedBuiltInPreset(this).label, 13f, R.color.tas_text))
         root.addView(action("Change built-in alarm tone (5 presets + packaged default)") {
             val selected = AlarmSoundStore.selectNextBuiltInPreset(this)
@@ -729,37 +756,62 @@ class SettingsActivity : FragmentActivity() {
                 cameraEvidenceIntegrityCheckRunning = false
             }
         }
-        root.addView(action("Front-camera evidence after authentication attempts: ${if (cameraEvidenceEnabled && cameraPermissionGranted) "ON" else "OFF / NEEDS SETUP"}") {
-            if (cameraEvidenceEnabled && cameraPermissionGranted) {
+        val cameraEvidenceLabel = when {
+            !frontCameraAvailable -> "UNAVAILABLE — no front camera"
+            cameraEvidenceEnabled && cameraPermissionGranted -> "ON"
+            cameraEvidenceEnabled -> "ON — CAMERA permission required"
+            else -> "OFF"
+        }
+        root.addView(action("Front-camera evidence after authentication attempts: $cameraEvidenceLabel") {
+            if (cameraEvidenceEnabled) {
                 MaterialAlertDialogBuilder(this)
-                    .setTitle("Disable front-camera evidence?")
-                    .setMessage("No new photos will be captured after failed or successful authentication events. Existing encrypted photos remain until you delete them.")
-                    .setNegativeButton("Keep enabled", null)
-                    .setPositiveButton("Disable") { _, _ ->
-                        if (CameraEvidenceCapture.setEnabled(this, false)) {
-                            LocalTamperHistory.record(this, "camera_evidence_opt_out", "Owner disabled front-camera photo evidence")
+                    .setTitle(if (cameraPermissionGranted) "Disable front-camera evidence?" else "Camera permission required")
+                    .setMessage(
+                        if (cameraPermissionGranted) {
+                            "No new photos will be captured after failed or successful authentication events. Existing encrypted photos remain until you delete them."
                         } else {
-                            android.widget.Toast.makeText(this, "Could not save the setting; front-camera evidence may still be enabled.", android.widget.Toast.LENGTH_LONG).show()
+                            "The feature is enabled, but no photo can be captured until CAMERA permission is granted. Permission requests are centralized in Settings → My Permissions. You can grant access there or disable this feature now."
                         }
-                        render()
-                    }.showThemed(this)
+                    )
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton(if (cameraPermissionGranted) "Disable" else "Open My Permissions") { _, _ ->
+                        if (cameraPermissionGranted) {
+                            if (CameraEvidenceCapture.setEnabled(this, false)) {
+                                LocalTamperHistory.record(this, "camera_evidence_opt_out", "Owner disabled front-camera photo evidence")
+                            } else {
+                                android.widget.Toast.makeText(this, "Could not save the setting; front-camera evidence may still be enabled.", android.widget.Toast.LENGTH_LONG).show()
+                            }
+                            render()
+                        } else {
+                            startActivity(Intent(this, MyPermissionsActivity::class.java))
+                        }
+                    }
+                    .apply {
+                        if (!cameraPermissionGranted) setNeutralButton("Disable feature") { _, _ ->
+                            if (CameraEvidenceCapture.setEnabled(this@SettingsActivity, false)) {
+                                LocalTamperHistory.record(this@SettingsActivity, "camera_evidence_opt_out", "Owner disabled front-camera photo evidence")
+                            }
+                            render()
+                        }
+                    }
+                    .showThemed(this)
             } else {
                 MaterialAlertDialogBuilder(this)
                     .setTitle("Enable front-camera photo evidence?")
-                    .setMessage("After successful owner authentication, ThiefAlertSeQure takes one front-camera still while the app is visible. It also attempts a still after a failed in-app BiometricPrompt match while the authentication Activity remains visibly active. Incorrect Android device PIN/pattern/password attempts are detected through the Device Admin watch-login callback; because Android blocks background camera access while Keyguard owns the screen, that photo is queued and attempted only after the app becomes visible again. Device Admin must be active for device-credential failure callbacks. Cancelled prompts are not treated as failures. Android shows its camera privacy indicator. CAMERA permission is requested only after you choose Enable. The camera selects the largest JPEG output reported by the front camera and applies bounded high-quality compression for local storage. Photos use Android Keystore AES-GCM encryption, stay on this device for up to 30 days (maximum 20 photos, 5 MiB each), and can be viewed, exported or deleted. No background camera service, microphone, or cloud upload is used. If camera access is unavailable, authentication and alarm behavior remain unchanged.")
+                    .setMessage("After successful owner authentication, ThiefAlertSeQure takes one front-camera still while the app is visible. It also attempts a still after a failed in-app BiometricPrompt match while the authentication Activity remains visibly active. Incorrect Android device PIN/pattern/password attempts are detected through the Device Admin watch-login callback; because Android blocks background camera access while Keyguard owns the screen, that photo is queued and attempted only after the app becomes visible again. Device Admin must be active for device-credential failure callbacks. Cancelled prompts are not treated as failures. Android shows its camera privacy indicator. CAMERA permission is requested only from Settings → My Permissions after you choose Enable. The camera selects the largest JPEG output reported by the front camera and applies bounded high-quality compression for local storage. Photos use Android Keystore AES-GCM encryption, stay on this device for up to 30 days (maximum 20 photos, 5 MiB each), and can be viewed, exported or deleted. No background camera service, microphone, or cloud upload is used. If camera access is unavailable, authentication and alarm behavior remain unchanged.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Enable") { _, _ ->
                         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)) {
                             android.widget.Toast.makeText(this, "This device does not report front-facing camera hardware; no permission was requested.", android.widget.Toast.LENGTH_LONG).show()
-                        } else if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                            if (CameraEvidenceCapture.setEnabled(this, true)) {
-                                LocalTamperHistory.record(this, "camera_evidence_opted_in", "Owner enabled front-camera photo evidence")
+                        } else if (CameraEvidenceCapture.setEnabled(this, true)) {
+                            LocalTamperHistory.record(this, "camera_evidence_opted_in", "Owner enabled front-camera photo evidence")
+                            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                render()
                             } else {
-                                android.widget.Toast.makeText(this, "Could not save the setting; front-camera evidence remains OFF.", android.widget.Toast.LENGTH_LONG).show()
+                                startActivity(Intent(this, MyPermissionsActivity::class.java))
                             }
-                            render()
                         } else {
-                            requestCameraEvidencePermission.launch(Manifest.permission.CAMERA)
+                            android.widget.Toast.makeText(this, "Could not save the setting; front-camera evidence remains OFF.", android.widget.Toast.LENGTH_LONG).show()
                         }
                     }.showThemed(this)
             }
@@ -836,14 +888,8 @@ class SettingsActivity : FragmentActivity() {
                 .setMessage("Only after you grant location permission, the app reads one cached Android location fix and saves its coordinates, provider, accuracy, and fix age into the encrypted local evidence vault. No background tracking, continuous updates, cloud upload, or automatic location capture occurs. A cached fix may be old or unavailable.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Continue") { _, _ ->
-                    if (EvidenceLocationCapture.hasPermission(this)) {
-                        saveLastKnownEvidenceLocation()
-                    } else {
-                        requestEvidenceLocation.launch(arrayOf(
-                            Manifest.permission.ACCESS_COARSE_LOCATION,
-                            Manifest.permission.ACCESS_FINE_LOCATION
-                        ))
-                    }
+                    if (EvidenceLocationCapture.hasPermission(this)) saveLastKnownEvidenceLocation()
+                    else startActivity(Intent(this, MyPermissionsActivity::class.java))
                 }.showThemed(this)
         })
         root.addView(action("Request current GPS/network location (one time, owner-requested)") {
@@ -852,14 +898,8 @@ class SettingsActivity : FragmentActivity() {
                 .setMessage("After you approve, Android is asked for one current GPS or network location fix. The request times out after 20 seconds. The result, its age, accuracy and provider are saved only to the encrypted local evidence vault. This does not enable background tracking or automatic location capture.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Request once") { _, _ ->
-                    if (EvidenceLocationCapture.hasPermission(this)) {
-                        requestFreshEvidenceLocation()
-                    } else {
-                        requestCurrentEvidenceLocation.launch(arrayOf(
-                            Manifest.permission.ACCESS_COARSE_LOCATION,
-                            Manifest.permission.ACCESS_FINE_LOCATION
-                        ))
-                    }
+                    if (EvidenceLocationCapture.hasPermission(this)) requestFreshEvidenceLocation()
+                    else startActivity(Intent(this, MyPermissionsActivity::class.java))
                 }.showThemed(this)
         })
         root.addView(text(
@@ -1083,12 +1123,7 @@ class SettingsActivity : FragmentActivity() {
                 )
                 .setNegativeButton("Cancel") { _, _ -> pendingUpdateInstall = null }
                 .setPositiveButton("Open Android setting") { _, _ ->
-                    AndroidDeviceCompatibility.open(
-                        this,
-                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")),
-                        AndroidDeviceCompatibility.appInfoIntent(packageName),
-                        Intent(Settings.ACTION_SETTINGS)
-                    )
+                    startActivity(Intent(this, MyPermissionsActivity::class.java))
                 }
                 .showThemed(this)
             return
@@ -1719,246 +1754,15 @@ class SettingsActivity : FragmentActivity() {
     }
 
 
-    /**
-     * This preference changes only which setup guide is expanded in this app.
-     * It never pretends to toggle an OEM's private App launch controls.
-     */
-    private fun renderAppLaunchManagementSection() {
-        val family = AndroidDeviceCompatibility.family(Build.MANUFACTURER, Build.BRAND)
-        val card = MaterialCardView(this).apply {
-            radius = dp(18).toFloat()
-            cardElevation = 0f
-            strokeWidth = dp(1)
-            strokeColor = getColor(R.color.tas_surface_variant)
-            setCardBackgroundColor(getColor(R.color.tas_surface))
-        }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-        }
-        content.addView(text("DEVICE-SPECIFIC BACKGROUND SETUP", 11f, R.color.tas_primary, true))
-        content.addView(space(8))
-        content.addView(text(
-            AndroidDeviceCompatibility.deviceSummary(
-                Build.MANUFACTURER, Build.BRAND, Build.MODEL, Build.VERSION.RELEASE, Build.VERSION.SDK_INT
-            ),
-            12f, R.color.tas_muted
-        ))
-        content.addView(space(8))
-        content.addView(text(
-            "Detected automatically from this phone. The instructions below are selected for this device family and Android version. OEM settings are controlled by Android/the manufacturer, not by this app.",
-            13f, R.color.tas_muted
-        ))
-        content.addView(space(10))
-        content.addView(text(
-            AndroidDeviceCompatibility.backgroundSettingsGuide(Build.MANUFACTURER, Build.BRAND),
-            13f, R.color.tas_text
-        ))
-        content.addView(space(10))
-        content.addView(text(
-            when (family) {
-                AndroidDeviceCompatibility.Family.HONOR_HUAWEI ->
-                    "HONOR/Huawei: open Settings, search for App launch, select ThiefAlertSeQure, turn Manage automatically OFF, enable Auto-launch, Secondary launch, and Run in background, then confirm."
-                AndroidDeviceCompatibility.Family.SAMSUNG ->
-                    "Samsung: there is no equivalent three-switch panel. The key control is Never sleeping apps. Do not add this app to Sleeping apps or Deep sleeping apps."
-                AndroidDeviceCompatibility.Family.XIAOMI ->
-                    "Xiaomi/Redmi/POCO: enable Background autostart and choose No restrictions for battery use when those options exist."
-                AndroidDeviceCompatibility.Family.OPPO_REALME_ONEPLUS ->
-                    "OPPO/realme/OnePlus: enable Auto launch and allow background activity where your software version exposes those controls."
-                AndroidDeviceCompatibility.Family.VIVO_IQOO ->
-                    "vivo/iQOO: allow background power use and Autostart/Background start where your software version exposes them."
-                AndroidDeviceCompatibility.Family.GOOGLE_PIXEL ->
-                    "Pixel: use Android's App battery usage controls. There is no separate HONOR-style Auto-launch/Secondary launch panel."
-                AndroidDeviceCompatibility.Family.MOTOROLA ->
-                    "Motorola: use Android App battery usage controls. A separate OEM auto-start switch may not exist."
-                AndroidDeviceCompatibility.Family.ASUS,
-                AndroidDeviceCompatibility.Family.SONY,
-                AndroidDeviceCompatibility.Family.NOTHING,
-                AndroidDeviceCompatibility.Family.TRANSSION,
-                AndroidDeviceCompatibility.Family.ZTE,
-                AndroidDeviceCompatibility.Family.LENOVO,
-                AndroidDeviceCompatibility.Family.OTHER ->
-                    "This Android device may use a model-specific battery manager. Use only the background/autostart controls actually provided by this phone. Do not enable unrelated permissions."
-            },
-            12f, R.color.tas_text
-        ))
-        content.addView(space(10))
-        AndroidDeviceCompatibility.LaunchControl.values().forEach { control ->
-            val item = MaterialCardView(this).apply {
-                radius = dp(14).toFloat()
-                cardElevation = 0f
-                strokeWidth = dp(1)
-                strokeColor = getColor(R.color.tas_surface_variant)
-                setCardBackgroundColor(getColor(R.color.tas_background))
-            }
-            val itemContent = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(12), dp(12), dp(8))
-            }
-            itemContent.addView(text(control.title, 15f, R.color.tas_text, true))
-            itemContent.addView(space(5))
-            itemContent.addView(text(
-                AndroidDeviceCompatibility.launchControlGuide(
-                    Build.MANUFACTURER, Build.BRAND, control, Build.MODEL,
-                    Build.VERSION.RELEASE, Build.VERSION.SDK_INT
-                ),
-                12f, R.color.tas_muted
-            ))
-            itemContent.addView(space(6))
-            itemContent.addView(action(
-                if (family == AndroidDeviceCompatibility.Family.HONOR_HUAWEI)
-                    "Open Settings — search App launch"
-                else
-                    "Open this phone's supported Settings"
-            ) {
-                openLaunchControlSettings(control)
-            })
-            item.addView(itemContent)
-            content.addView(item, matchWrap())
-            content.addView(space(8))
-        }
-        content.addView(text(
-            "OEM switch status: Not readable by ordinary Android apps. These cards are device-specific instructions, not a false ON/OFF status. After changing settings, return and test monitoring with the screen off.",
-            11f, R.color.tas_muted
-        ))
-        card.addView(content)
-        root.addView(card, matchWrap())
-    }
-
-    private fun openLaunchControlSettings(control: AndroidDeviceCompatibility.LaunchControl) {
-        val family = AndroidDeviceCompatibility.family(Build.MANUFACTURER, Build.BRAND)
-        val primary = AndroidDeviceCompatibility.launchControlSettingsIntent(
-            Build.MANUFACTURER, Build.BRAND, packageName, control
-        )
-        val opened = AndroidDeviceCompatibility.open(
-            this,
-            primary,
-            AndroidDeviceCompatibility.appInfoIntent(packageName),
-            Intent(Settings.ACTION_SETTINGS)
-        )
-        if (opened) {
-            val searchTerm = AndroidDeviceCompatibility.settingsSearchHint(
-                Build.MANUFACTURER, Build.BRAND, control
-            )
-            val nextStep = if (family == AndroidDeviceCompatibility.Family.HONOR_HUAWEI) {
-                "In Settings, search App launch → select ThiefAlertSeQure → turn Manage automatically OFF and enable all three switches."
-            } else {
-                "In Settings, search for " + searchTerm + " and follow the " + control.title + " instructions shown in ThiefAlertSeQure."
-            }
-            android.widget.Toast.makeText(this, nextStep, android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun openAppBatterySettings() {
-        AndroidDeviceCompatibility.open(
-            this,
-            AndroidDeviceCompatibility.appInfoIntent(packageName),
-            Intent(Settings.ACTION_SETTINGS)
-        )
-    }
-
-    private fun requestIgnoreBatteryOptimization() {
-        if (Build.VERSION.SDK_INT >= 23) {
-            val power = getSystemService(android.os.PowerManager::class.java)
-            if (power.isIgnoringBatteryOptimizations(packageName)) {
-                android.widget.Toast.makeText(this, "Battery optimization is already unrestricted for ThiefAlertSeQure.", android.widget.Toast.LENGTH_LONG).show()
-                return
-            }
-            AndroidDeviceCompatibility.open(
-                this,
-                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(Uri.parse("package:$packageName")),
-                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
-                AndroidDeviceCompatibility.appInfoIntent(packageName)
-            )
-        } else {
-            openBatterySettings()
-        }
-    }
-
-    private fun openAppInfo() {
-        open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-    }
-
-    private fun requestNotifications() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        else open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-    }
-
-    private fun openExactAlarmSettings() {
-        if (Build.VERSION.SDK_INT >= 31) {
-            open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
-        } else {
-            android.widget.Toast.makeText(this, "Separate exact-alarm access is not required on this Android version.", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun openBatterySettings() {
-        open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")),
-            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-    }
-
     private fun openDndSettings() {
         open(Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS), Intent(Settings.ACTION_SOUND_SETTINGS))
     }
 
-    private fun openFullScreenIntentSettings() {
-        if (Build.VERSION.SDK_INT >= 34) {
-            open(
-                Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
-                    .setData(Uri.parse("package:$packageName")),
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-            )
-        } else {
-            android.widget.Toast.makeText(this,
-                "Android " + Build.VERSION.SDK_INT + " does not have a separate full-screen intent access page.",
-                android.widget.Toast.LENGTH_LONG).show()
-            open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-        }
-    }
-
-    private fun requestDeviceAdministrator() {
-        val component = android.content.ComponentName(this, ThiefAlertAdminReceiver::class.java)
-        val intent = Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-            .putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, component)
-            .putExtra(android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "Allow ThiefAlertSeQure to lock the screen when its anti-theft alarm is triggered.")
-        open(intent, Intent(Settings.ACTION_SECURITY_SETTINGS))
-    }
-
-    private fun showRecentAppsTutorial() {
-        MaterialAlertDialogBuilder(this).setTitle("Keep ThiefAlertSeQure in Recents")
-            .setMessage(androidVersionContext() + "\n\nOpen Recents, locate ThiefAlertSeQure, then use the app-card menu or manufacturer-specific gesture to choose Lock / Keep open if available. Android may still stop the app.")
-            .setPositiveButton("OK", null).showThemed(this)
-    }
-
     private fun androidVersionContext(): String {
-        val release = Build.VERSION.RELEASE ?: "unknown"
-        val name = when (Build.VERSION.SDK_INT) {
-            26 -> "Android 8.0"; 27 -> "Android 8.1"; 28 -> "Android 9"; 29 -> "Android 10"
-            30 -> "Android 11"; 31 -> "Android 12"; 32 -> "Android 12L"; 33 -> "Android 13"
-            34 -> "Android 14"; 35 -> "Android 15"; 36 -> "Android 16"; 37 -> "Android 17"
-            else -> "Android API " + Build.VERSION.SDK_INT
-        }
-        val route = when (Build.VERSION.SDK_INT) {
-            26, 27 -> "Typical route: Settings → Apps & notifications → App info → ThiefAlertSeQure. Battery optimization is usually under Settings → Battery. Notification controls are under App info → Notifications."
-            28 -> "Typical route: Settings → Apps & notifications → ThiefAlertSeQure → Battery. For optimization, check Settings → Apps & notifications → Special app access → Battery optimization."
-            29 -> "Typical route: Settings → Apps → ThiefAlertSeQure → Battery. Check Settings → Apps & notifications → Special app access → Battery optimization for the allowlist."
-            30 -> "Typical route: Settings → Apps & notifications → ThiefAlertSeQure → Battery. Review Background restriction and Unrestricted options where present."
-            31, 32 -> "Typical route: Settings → Apps → ThiefAlertSeQure → App battery usage. Exact alarms are under Settings → Apps → Special app access → Alarms & reminders."
-            33 -> "Typical route: Settings → Apps → ThiefAlertSeQure → Notifications and Battery. Notification permission is runtime-controlled; exact alarms remain under Special app access."
-            34 -> "Typical route: Settings → Apps → Special app access → Full-screen notifications, and Settings → Apps → ThiefAlertSeQure → Notifications / Battery."
-            35, 36, 37 -> "Typical route: Settings → Apps → Special app access → Full-screen notifications / Alarms & reminders, and App info → ThiefAlertSeQure → Notifications / Battery. Android 17 also requires background audio to run with a qualifying foreground service."
-            else -> "Use Settings search for ThiefAlertSeQure, Battery, Notifications, Alarms & reminders, or Full-screen notifications."
-        }
         val device = AndroidDeviceCompatibility.deviceSummary(
-            Build.MANUFACTURER, Build.BRAND, Build.MODEL, release, Build.VERSION.SDK_INT
+            Build.MANUFACTURER, Build.BRAND, Build.MODEL, Build.VERSION.RELEASE, Build.VERSION.SDK_INT
         )
-        val oemGuide = AndroidDeviceCompatibility.backgroundSettingsGuide(Build.MANUFACTURER, Build.BRAND)
-        return "$device\n$route\n\n$oemGuide\n\nManufacturer menus can differ; use Settings search if a label is unavailable."
+        return "$device\nAndroid owns runtime permissions and special-access grants. Use My Permissions for their live status and supported Settings destinations."
     }
 
     private fun addSystemSettingAction(label: String, tutorialTitle: String, tutorial: String, click: () -> Unit) {

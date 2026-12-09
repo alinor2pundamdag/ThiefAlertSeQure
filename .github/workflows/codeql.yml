@@ -15,6 +15,7 @@ on:
   pull_request:
     branches:
       - main
+      - "fix/v1.1.4-pr10-pr11-integration"
   schedule:
     - cron: "23 2 * * 1"
   workflow_dispatch:

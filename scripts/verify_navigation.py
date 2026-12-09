@@ -51,6 +51,7 @@ if missing_declarations:
 if missing_sources:
     errors.append("Manifest Activities missing Kotlin classes: " + ", ".join(missing_sources))
 
+settings_activity = (APP / "SettingsActivity.kt").read_text(encoding="utf-8")
 theme_activity = (APP / "ThemeActivity.kt").read_text(encoding="utf-8")
 for required in (
     "LIVE APP PREVIEW", "SETTINGS", "PROTECTION READINESS",
@@ -60,12 +61,18 @@ for required in (
     if required not in theme_activity:
         errors.append("ThemeActivity missing required preview/inset contract: " + required)
 
+if (
+    settings_activity.count('addSystemSettingAction("Open My Permissions"') != 1
+    or 'val permissionsHeading = text("ANDROID PERMISSIONS & SPECIAL ACCESS"' not in settings_activity
+):
+    errors.append("Settings must expose exactly one My Permissions action in its dedicated Android access section")
+
 bluetooth_activity = (APP / "BluetoothCenterActivity.kt").read_text(encoding="utf-8")
 if "AndroidDeviceCompatibility.open(this, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)" not in bluetooth_activity:
     errors.append("BluetoothCenterActivity must provide a fallback for Bluetooth Settings navigation")
 
 device_activity = (APP / "DeviceIntelligenceActivity.kt").read_text(encoding="utf-8")
-for required in ("Not needed — optional A2 is OFF", "FSAA is fixed ON", "optional owner-initiated API 36 capability query"):
+for required in ("Not needed — optional A2 is OFF", "FSAA is controlled by the owner setting", "optional owner-initiated API 36 capability query"):
     if required not in device_activity:
         errors.append("DeviceIntelligenceActivity missing optional-feature context: " + required)
 
@@ -81,7 +88,7 @@ for screen, source in (("BluetoothCenterActivity.kt", bluetooth_activity), ("Dev
 # Permission/capability screens must refresh their live snapshot after returning from Android Settings.
 for screen in (
     "SettingsActivity.kt", "BluetoothCenterActivity.kt",
-    "DeviceIntelligenceActivity.kt", "SetupStatusActivity.kt"
+    "DeviceIntelligenceActivity.kt", "SetupStatusActivity.kt", "MyPermissionsActivity.kt"
 ):
     source = (APP / screen).read_text(encoding="utf-8")
     resume = re.search(r"override fun onResume\(\)(.*?)(?=\n    (?:override fun|private fun|protected fun))", source, re.S)
@@ -91,7 +98,7 @@ for screen in (
 for screen in (
     "MainActivity.kt", "SettingsActivity.kt", "BluetoothCenterActivity.kt",
     "DeviceIntelligenceActivity.kt", "ThemeActivity.kt", "SetupStatusActivity.kt", "AboutActivity.kt",
-    "LocalTamperHistoryActivity.kt", "AppearanceStudioOptionsActivity.kt"
+    "LocalTamperHistoryActivity.kt", "AppearanceStudioOptionsActivity.kt", "MyPermissionsActivity.kt"
 ):
     source = (APP / screen).read_text(encoding="utf-8")
     if "applySystemBarInsets" not in source:
@@ -103,7 +110,7 @@ for screen in (
 for screen in (
     "MainActivity.kt", "SettingsActivity.kt", "BluetoothCenterActivity.kt",
     "DeviceIntelligenceActivity.kt", "ThemeActivity.kt", "SetupStatusActivity.kt", "AboutActivity.kt",
-    "LocalTamperHistoryActivity.kt", "AppearanceStudioOptionsActivity.kt"
+    "LocalTamperHistoryActivity.kt", "AppearanceStudioOptionsActivity.kt", "MyPermissionsActivity.kt"
 ):
     source = (APP / screen).read_text(encoding="utf-8")
     if ".markAsPageHeading()" not in source:
@@ -113,6 +120,8 @@ if not accessibility_helper.is_file() or "ViewCompat.setAccessibilityHeading" no
     errors.append("PageAccessibility.kt must use AndroidX ViewCompat accessibility heading semantics")
 
 settings_activity = (APP / "SettingsActivity.kt").read_text(encoding="utf-8")
+permissions_activity = (APP / "MyPermissionsActivity.kt").read_text(encoding="utf-8")
+wizard_policy = (APP / "PermissionWizardPolicy.kt").read_text(encoding="utf-8")
 resume_block = re.search(r"override fun onResume\(\).*?override fun onPause\(", settings_activity, re.S)
 pause_block = re.search(r"override fun onPause\(\).*?override fun onDestroy\(", settings_activity, re.S)
 if not resume_block or "render()" not in resume_block.group(0):
@@ -148,12 +157,14 @@ if (
 main_activity = (APP / "MainActivity.kt").read_text(encoding="utf-8")
 if "device_credential_launch_failed" not in main_activity:
     errors.append("Device credential launch failures must be handled without terminating the active alarm")
+permissions_activity = (APP / "MyPermissionsActivity.kt").read_text(encoding="utf-8")
 if (
-    "requestFullScreenIntentAccess()" not in main_activity
-    or "Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT" not in main_activity
+    "fullScreenAccessGranted" not in main_activity
     or "Android has not granted full-screen notification access" not in main_activity
+    or "requestFullScreenIntentAccess()" in main_activity
+    or '"fullscreen" -> if (Build.VERSION.SDK_INT >= 34)' not in permissions_activity
 ):
-    errors.append("Fixed FSAA must disclose Android full-screen access status and provide a guarded Settings route")
+    errors.append("FSAA access status must remain visible while all full-screen access requests are centralized in My Permissions")
 
 main_activity = (APP / "MainActivity.kt").read_text(encoding="utf-8")
 if "minHeight = dp(46)" in main_activity:
@@ -166,9 +177,7 @@ for screen in ("BluetoothCenterActivity.kt", "DeviceIntelligenceActivity.kt"):
 
 setup_activity = (APP / "SetupStatusActivity.kt").read_text(encoding="utf-8")
 for action_label in (
-    "Open exact-alarm access", "Open full-screen access",
-    "Review battery restrictions", "Open notification settings",
-    "Open Android screen-lock settings"
+    "Review in My Permissions", "Open Bluetooth settings"
 ):
     if action_label not in setup_activity:
         errors.append("Setup status action label missing or ambiguous: " + action_label)
@@ -184,16 +193,17 @@ if (
     "sdkInt < 34" not in full_screen_policy
     or "systemAccessGranted" not in full_screen_policy
     or "SetupState.ACTION_REQUIRED" not in full_screen_policy
-    or "fixed ON" not in full_screen_policy
+    or "fsaaEnabled" not in full_screen_policy
+    or "not required until the owner enables FSAA" not in full_screen_policy
 ):
-    errors.append("Full-screen setup status must reflect fixed-ON FSAA and Android-controlled access")
+    errors.append("Full-screen setup status must reflect the owner-toggleable FSAA setting and Android-controlled access")
 
 setup_snapshot = (APP / "SetupStatusSnapshot.kt").read_text(encoding="utf-8")
 if (
-    "FullScreenSetupStatusPolicy.evaluate(Build.VERSION.SDK_INT,fullScreenAccess)" not in setup_snapshot
+    "FullScreenSetupStatusPolicy.evaluate(Build.VERSION.SDK_INT,fullScreenAccess,AlarmPresentationSettings.isFsaaEnabled(c))" not in setup_snapshot
     or "dashboardEnabled" in setup_snapshot
 ):
-    errors.append("Setup status must evaluate fixed FSAA access without a removed owner toggle")
+    errors.append("Setup status must evaluate full-screen access only while owner-enabled FSAA is ON")
 
 setup_activity = (APP / "SetupStatusActivity.kt").read_text(encoding="utf-8")
 if "item.state == SetupState.ACTION_REQUIRED || item.state == SetupState.UNKNOWN" not in setup_activity:
@@ -239,6 +249,7 @@ for screen, key in (
     ("LocalTamperHistoryActivity.kt", "DashboardNavigation.RECORDS"),
     ("SettingsDirectoryActivity.kt", "DashboardNavigation.SETTINGS"),
     ("SettingsActivity.kt", "DashboardNavigation.SETTINGS"),
+    ("MyPermissionsActivity.kt", "DashboardNavigation.SETTINGS"),
     ("BluetoothCenterActivity.kt", "DashboardNavigation.DEVICES"),
     ("ThemeActivity.kt", "DashboardNavigation.SETTINGS"),
     ("AboutActivity.kt", "DashboardNavigation.SETTINGS"),
@@ -256,7 +267,7 @@ for required in (
     if required not in directory_activity:
         errors.append("SettingsDirectoryActivity missing navigation/accessibility/lifecycle contract: " + required)
 for section in (
-    "SECTION_DEVICES", "SECTION_BACKGROUND", "SECTION_ALARM_DISPLAY",
+    "SECTION_DEVICES", "SECTION_ALARM_DISPLAY",
     "SECTION_FLASH", "SECTION_SYSTEM", "SECTION_SOUNDS", "SECTION_SECONDARY_SOUND",
     "SECTION_HAPTICS", "SECTION_MONITOR", "SECTION_MOTION", "SECTION_BATTERY",
     "SECTION_NOTIFICATIONS", "SECTION_ALARM_ACCESS", "SECTION_APP_PERMISSIONS",
@@ -274,12 +285,77 @@ if "scroll.smoothScrollTo(0, target.top)" in settings_activity:
 directory_source = (APP / "SettingsDirectoryActivity.kt").read_text(encoding="utf-8")
 for required in (
     "Main alarm audio", "Secondary alert audio", "Charger monitor",
-    "Motion alert", "Battery alert", "Notifications & channels",
-    "Alarm scheduling", "App permissions", "Background & DND",
-    "Screen lock & admin", "Alarm volume"
+    "Motion alert", "Battery alert", "My Permissions",
+    "Do Not Disturb", "Screen lock & admin", "Alarm volume"
 ):
     if required not in directory_source:
         errors.append("Settings directory missing focused destination: " + required)
+if "My Permissions" not in directory_source or "MyPermissionsActivity" not in directory_source:
+    errors.append("Settings directory must expose the dedicated My Permissions page")
+for duplicate_destination in ("Notifications & channels", "Alarm scheduling", "Background reliability"):
+    if duplicate_destination in directory_source:
+        errors.append("Duplicate permission/special-access destination remains in Settings directory: " + duplicate_destination)
+if (
+    '"exact","notifications","alarm_channel","fullscreen","battery","oem_background","lock","bt_permission"->Intent(c,MyPermissionsActivity::class.java)' not in setup_snapshot
+    or "requestNotifications()" in settings_activity
+    or "requestDeviceAdministrator()" in settings_activity
+    or "requestExactAlarmAccess()" in settings_activity
+    or "requestFullScreenIntentAccess()" in settings_activity
+    or "requestExactAlarmAccess()" in main_activity
+    or "requestDeviceAdministrator()" in main_activity
+    or "Open My Permissions • all Android access" not in main_activity
+):
+    errors.append("Permission and special-access entry points must be centralized in My Permissions without duplicate Protect/Settings actions")
+bluetooth_activity = (APP / "BluetoothCenterActivity.kt").read_text(encoding="utf-8")
+for screen_name, screen_source in (
+    ("SettingsActivity", settings_activity),
+    ("BluetoothCenterActivity", bluetooth_activity),
+    ("SetupStatusActivity", setup_activity),
+):
+    duplicate_request_markers = (
+        "ActivityResultContracts.RequestPermission()",
+        "ActivityResultContracts.RequestMultiplePermissions()",
+        "ACTION_REQUEST_SCHEDULE_EXACT_ALARM",
+        "ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT",
+        "ACTION_MANAGE_UNKNOWN_APP_SOURCES",
+        "ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+        "ACTION_ADD_DEVICE_ADMIN",
+        "ACTION_APP_NOTIFICATION_SETTINGS",
+    )
+    if any(marker in screen_source for marker in duplicate_request_markers):
+        errors.append(screen_name + " must not request Android permissions or special access outside My Permissions")
+if (
+    "Open My Permissions • Bluetooth Connect" not in bluetooth_activity
+    or "connectPermission.launch" in bluetooth_activity
+    or "Intent(this, MyPermissionsActivity::class.java)" not in settings_activity
+    or "Intent(this, MyPermissionsActivity::class.java)" not in setup_activity
+    or "requestCameraEvidencePermission" in settings_activity
+    or "requestEvidenceLocation.launch" in settings_activity
+    or "requestCurrentEvidenceLocation.launch" in settings_activity
+):
+    errors.append("Camera, location, Bluetooth, installer and setup access must route through the single My Permissions center")
+if not all(marker in permissions_activity for marker in (
+    "ActivityResultContracts.RequestPermission()",
+    "ActivityResultContracts.RequestMultiplePermissions()",
+    "ACTION_REQUEST_SCHEDULE_EXACT_ALARM",
+    "ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT",
+    "ACTION_MANAGE_UNKNOWN_APP_SOURCES",
+    "ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+    "ACTION_ADD_DEVICE_ADMIN",
+)):
+    errors.append("My Permissions must own all runtime permission and special-access request launchers")
+if not all(label in permissions_activity for label in (
+    "ALARM & NOTIFICATION ACCESS", "DEVICE AUTHENTICATION & LOCK",
+    "OPTIONAL EVIDENCE & CONNECTIVITY", "BACKGROUND & APP INSTALLATION",
+    "PLATFORM LIMITATIONS"
+)):
+    errors.append("My Permissions must group access items by functional dependency")
+if '"alarm_channel"' not in wizard_policy or "alarmChannelReady" not in wizard_policy:
+    errors.append("First-run permission wizard must verify HIGH alarm-channel importance")
+if "system_biometric_failures" not in permissions_activity:
+    errors.append("My Permissions must disclose Android's system-Keyguard biometric failure callback limitation")
+if "AlarmService.ensureNotificationChannel(this)" not in permissions_activity:
+    errors.append("My Permissions must create the alarm channel before checking readiness")
 if "dashboardPageRenderer" not in main_activity or "DashboardNavigation.EXTRA_PAGE" not in main_activity:
     errors.append("MainActivity must restore Home/Protect after navigating from another Activity")
 if "DEVICE INTELLIGENCE" in main_activity:

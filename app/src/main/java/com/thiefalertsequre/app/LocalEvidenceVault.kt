@@ -1,12 +1,14 @@
 package com.thiefalertsequre.app
 
 import android.content.Context
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.TimeZone
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
@@ -25,24 +27,40 @@ object LocalEvidenceVault {
     private const val PURPOSE = "thiefalertsequre:evidence-vault:v1"
     private const val MAX_RECORDS = 100
     private const val RETENTION_MS = LocalEvidenceVaultPolicy.RETENTION_MS
+    private const val TAG = "LocalEvidenceVault"
     private val generation = AtomicLong(0L)
+    private val droppedAsyncWrites = AtomicLong(0L)
     private val writer = ThreadPoolExecutor(
         1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(64),
         { task -> Thread(task, "tas-evidence-vault").apply { isDaemon = true } },
-        ThreadPoolExecutor.DiscardPolicy()
+        ThreadPoolExecutor.AbortPolicy()
     )
+
+    /** Number of asynchronous metadata writes rejected or failed during this process lifetime. */
+    fun droppedAsyncWriteCount(): Long = droppedAsyncWrites.get()
 
     /** Best-effort bounded background write; never blocks an alarm or receiver callback. */
     fun recordAsync(context: Context, event: String, detail: String = "") {
         val submittedGeneration = generation.get()
-        runCatching {
+        val safeEvent = LocalTamperHistoryPolicy.sanitizeEvent(event)
+        try {
             writer.execute {
                 synchronized(this) {
                     if (generation.get() == submittedGeneration) {
-                        runCatching { record(context, event, detail) }
+                        val saved = runCatching { record(context, safeEvent, detail) }.getOrDefault(false)
+                        if (!saved) {
+                            droppedAsyncWrites.incrementAndGet()
+                            Log.w(TAG, "Encrypted evidence metadata write failed; event=$safeEvent")
+                        }
                     }
                 }
             }
+        } catch (_: RejectedExecutionException) {
+            droppedAsyncWrites.incrementAndGet()
+            Log.w(TAG, "Encrypted evidence metadata queue is full; event=$safeEvent")
+        } catch (_: RuntimeException) {
+            droppedAsyncWrites.incrementAndGet()
+            Log.w(TAG, "Encrypted evidence metadata task could not be queued; event=$safeEvent")
         }
     }
 

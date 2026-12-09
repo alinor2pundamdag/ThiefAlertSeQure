@@ -4,7 +4,8 @@ on:
   push:
     branches: [main, 'dev/**', 'feat/**', 'feature/**', 'fix/**', 'fixall/**', 'release/**', 'security/**', 'work/**']
   pull_request:
-    branches: [main]
+    branches: [main, 'fix/v1.1.4-pr10-pr11-integration']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -62,8 +63,14 @@ jobs:
       - name: Mark branch and pull-request builds as development-only
         run: echo "RELEASE_SIGNING_CONFIGURED=false" >> "$GITHUB_ENV"
 
-      - name: Verify instrumentation is disabled
-        run: python3 scripts/verify_no_instrumentation.py
+      - name: Verify GitHub Android emulator execution remains disabled
+        run: python3 scripts/verify_no_emulator_workflow.py
+
+      - name: Scan tracked source for high-confidence hardcoded secrets
+        run: python3 scripts/verify_no_hardcoded_secrets.py
+
+      - name: Verify pinned Gradle dependencies and wrapper integrity
+        run: python3 scripts/verify_dependency_policy.py
 
       - name: Verify optional ranging permission boundary
         run: python3 scripts/verify_ranging_privacy.py
@@ -91,6 +98,91 @@ jobs:
 
       - name: Verify release preflight parity
         run: python3 scripts/verify_release_preflight_parity.py
+
+      - name: Resolve, lock, and vulnerability-scan runtime dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          AUDIT_DIR="$RUNNER_TEMP/dependency-audit"
+          mkdir -p "$AUDIT_DIR"
+          ./gradlew --write-verification-metadata sha256 :app:dependencies --configuration debugRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/debug-runtime.txt"
+          ./gradlew --write-verification-metadata sha256 :app:dependencies --configuration releaseRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/release-runtime.txt"
+          ./gradlew --write-verification-metadata sha256 :app:dependencies --configuration debugUnitTestRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/test-debug-runtime.txt"
+          ./gradlew --write-verification-metadata sha256 :app:dependencies --configuration debugAndroidTestRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/android-test-runtime.txt"
+          ./gradlew --write-verification-metadata sha256 :app:assembleDebug :app:assembleRelease --no-daemon --console=plain
+          test -s "$AUDIT_DIR/debug-runtime.txt"
+          test -s "$AUDIT_DIR/release-runtime.txt"
+          test -s "$AUDIT_DIR/test-debug-runtime.txt"
+          test -s "$AUDIT_DIR/android-test-runtime.txt"
+          test -s app/gradle.lockfile
+          test -s gradle/verification-metadata.xml
+          cp app/gradle.lockfile "$AUDIT_DIR/gradle.lockfile"
+          cp gradle/verification-metadata.xml "$AUDIT_DIR/verification-metadata.xml"
+
+          OSV_VERSION="v2.7.1"
+          OSV_SHA256="fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
+          curl --fail --location --silent --show-error \
+            "https://github.com/google/osv-scanner/releases/download/${OSV_VERSION}/osv-scanner_linux_amd64" \
+            --output "$AUDIT_DIR/osv-scanner"
+          echo "${OSV_SHA256}  $AUDIT_DIR/osv-scanner" | sha256sum --check
+          chmod 0755 "$AUDIT_DIR/osv-scanner"
+          "$AUDIT_DIR/osv-scanner" --version
+
+          python3 scripts/audit_dependency_licenses.py \
+            --lockfile app/gradle.lockfile \
+            --verification-metadata gradle/verification-metadata.xml \
+            --json-out "$AUDIT_DIR/dependency-licenses.json" \
+            --csv-out "$AUDIT_DIR/dependency-licenses.csv" \
+            --runtime-lockfile "$AUDIT_DIR/runtime/gradle.lockfile"
+
+          FULL_VULN_STATUS=0
+          "$AUDIT_DIR/osv-scanner" scan source \
+            --lockfile=app/gradle.lockfile \
+            --lockfile=gradle/verification-metadata.xml \
+            --format json --output-file "$AUDIT_DIR/osv-all-configurations.json" || FULL_VULN_STATUS=$?
+          RUNTIME_VULN_STATUS=0
+          "$AUDIT_DIR/osv-scanner" scan source \
+            --lockfile="$AUDIT_DIR/runtime/gradle.lockfile" \
+            --format json --output-file "$AUDIT_DIR/osv-runtime-vulnerabilities.json" || RUNTIME_VULN_STATUS=$?
+
+          FULL_SBOM_STATUS=0
+          "$AUDIT_DIR/osv-scanner" scan source \
+            --lockfile=app/gradle.lockfile \
+            --lockfile=gradle/verification-metadata.xml \
+            --all-packages --format cyclonedx-1-6 \
+            --output-file "$AUDIT_DIR/dependency-sbom.cdx.json" || FULL_SBOM_STATUS=$?
+          RUNTIME_SBOM_STATUS=0
+          "$AUDIT_DIR/osv-scanner" scan source \
+            --lockfile="$AUDIT_DIR/runtime/gradle.lockfile" \
+            --all-packages --format cyclonedx-1-6 \
+            --output-file "$AUDIT_DIR/runtime-dependency-sbom.cdx.json" || RUNTIME_SBOM_STATUS=$?
+
+          test -s "$AUDIT_DIR/osv-all-configurations.json"
+          test -s "$AUDIT_DIR/osv-runtime-vulnerabilities.json"
+          test -s "$AUDIT_DIR/dependency-sbom.cdx.json"
+          test -s "$AUDIT_DIR/runtime-dependency-sbom.cdx.json"
+          python3 scripts/summarize_osv_dependency_audit.py \
+            --lockfile app/gradle.lockfile \
+            --verification-metadata gradle/verification-metadata.xml \
+            --full-report "$AUDIT_DIR/osv-all-configurations.json" \
+            --runtime-report "$AUDIT_DIR/osv-runtime-vulnerabilities.json" \
+            --full-exit-code "$FULL_VULN_STATUS" \
+            --runtime-exit-code "$RUNTIME_VULN_STATUS" \
+            --output "$AUDIT_DIR/osv-dependency-summary.json"
+
+          if [[ "$FULL_SBOM_STATUS" -ne 0 && "$FULL_SBOM_STATUS" -ne 1 ]]; then
+            echo "::error::OSV-Scanner could not generate the full CycloneDX SBOM."
+            exit "$FULL_SBOM_STATUS"
+          fi
+          if [[ "$FULL_SBOM_STATUS" -eq 1 && "$FULL_VULN_STATUS" -ne 1 ]]; then
+            echo "::error::Full CycloneDX SBOM reported findings without a matching full vulnerability scan result."
+            exit 1
+          fi
+          if [[ "$RUNTIME_SBOM_STATUS" -ne 0 ]]; then
+            echo "::error::OSV-Scanner could not generate the runtime CycloneDX SBOM."
+            exit "$RUNTIME_SBOM_STATUS"
+          fi
+          echo "Resolved all dependency configurations, generated license inventory and full/runtime SBOMs, and verified the app runtime vulnerability scope."
 
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
@@ -238,9 +330,11 @@ jobs:
           main_path, packaged_path, metadata_path, expected_code, expected_name = sys.argv[1:]
           android = "{http://schemas.android.com/apk/res/android}"
 
+          manifest_roots = []
           for path in (main_path, packaged_path):
               if os.path.isfile(path):
                   root = ET.parse(path).getroot()
+                  manifest_roots.append((path, root))
                   print(
                       f"Manifest {path}: "
                       f"{root.get(android + 'versionName')} "
@@ -248,6 +342,42 @@ jobs:
                   )
               else:
                   print(f"Manifest not emitted at optional diagnostic path: {path}")
+
+          assert manifest_roots, "No merged or packaged Android manifest was emitted"
+          app_ns = "{http://schemas.android.com/apk/res/android}"
+          for path, root in manifest_roots:
+              activities = root.findall("./application/activity")
+              fsaa = next(
+                  (item for item in activities
+                   if item.get(app_ns + "name", "").endswith(".FsaaAlarmActivity")),
+                  None,
+              )
+              assert fsaa is not None, f"{path}: FsaaAlarmActivity missing from merged manifest"
+              assert fsaa.get(app_ns + "showWhenLocked") == "true", (
+                  f"{path}: FSAA Activity must declare android:showWhenLocked=true"
+              )
+              assert fsaa.get(app_ns + "turnScreenOn") == "true", (
+                  f"{path}: FSAA Activity must declare android:turnScreenOn=true"
+              )
+              permissions = {
+                  item.get(app_ns + "name")
+                  for item in root.findall("uses-permission")
+              }
+              assert "android.permission.USE_FULL_SCREEN_INTENT" in permissions, (
+                  f"{path}: USE_FULL_SCREEN_INTENT missing from merged manifest"
+              )
+              assert "android.permission.ACCESS_NOTIFICATION_POLICY" not in permissions, (
+                  f"{path}: unrelated DND policy access must not be requested"
+              )
+              services = root.findall("./application/service")
+              assert not any(
+                  "NotificationListenerService" in item.get(app_ns + "name", "")
+                  for item in services
+              ), f"{path}: app must not register a notification listener for FSAA"
+              print(
+                  f"PASS: {path} contains FSAA showWhenLocked/turnScreenOn and "
+                  "USE_FULL_SCREEN_INTENT without unrelated DND access or notification listener."
+              )
 
           with open(metadata_path, encoding="utf-8") as source:
               metadata = json.load(source)
@@ -383,4 +513,20 @@ jobs:
           name: ${{ env.APK_ARTIFACT_NAME }}
           path: ${{ env.APK_PATH }}
           if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: android-runtime-dependency-graphs
+          path: |
+            ${{ runner.temp }}/dependency-audit/*.txt
+            ${{ runner.temp }}/dependency-audit/*.json
+            ${{ runner.temp }}/dependency-audit/gradle.lockfile
+            app/gradle.lockfile
+            gradle/verification-metadata.xml
+            ${{ runner.temp }}/dependency-audit/verification-metadata.xml
+            ${{ runner.temp }}/dependency-audit/*.csv
+            ${{ runner.temp }}/dependency-audit/runtime/gradle.lockfile
+          if-no-files-found: warn
           retention-days: 14

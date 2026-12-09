@@ -30,11 +30,17 @@ object NotificationSetupStatusPolicy {
                 SetupState.ACTION_REQUIRED,
                 "Android reports that the alarm notification channel is blocked."
             )
+            importance != null && importance < NotificationManager.IMPORTANCE_HIGH -> SetupItem(
+                "alarm_channel",
+                "Alarm notification channel",
+                SetupState.ACTION_REQUIRED,
+                "Alarm channel importance is below HIGH; Android may suppress heads-up or full-screen alarm presentation."
+            )
             else -> SetupItem(
                 "alarm_channel",
                 "Alarm notification channel",
                 SetupState.VERIFIED,
-                "Android reports that the alarm notification channel is available."
+                "Android reports that the alarm notification channel is HIGH importance or above."
             )
         }
 }
