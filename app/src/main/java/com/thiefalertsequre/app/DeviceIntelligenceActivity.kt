@@ -278,7 +278,7 @@ class DeviceIntelligenceActivity : FragmentActivity() {
         val btConnect = Build.VERSION.SDK_INT < 31 || checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
         val a2Enabled = SafePreferences.boolean(monitorPrefs, ProtectionMonitorService.KEY_BT_ALERT_ENABLED, false)
         val fullScreenSummary = when {
-            Build.VERSION.SDK_INT < 34 -> "FSAA is fixed ON — no separate Android access gate on this version"
+            Build.VERSION.SDK_INT < 34 -> "FSAA is controlled by the owner setting — no separate Android access gate on this version"
             fullScreenIntent -> "FSAA is fixed ON — full-screen presentation allowed by Android"
             else -> "FSAA is fixed ON — Android access not granted; ongoing alarm notification and outputs remain available"
         }
