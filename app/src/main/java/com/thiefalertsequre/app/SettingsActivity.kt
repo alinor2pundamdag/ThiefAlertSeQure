@@ -187,7 +187,6 @@ class SettingsActivity : FragmentActivity() {
         root.addView(action("Check for official updates") { checkForOfficialUpdate() })
         root.addView(space(22))
 
-        sectionAnchors[SECTION_BACKGROUND] = permissionsHeading
         val alarmPresentationHeading = text("ALARM PRESENTATION", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_ALARM_DISPLAY] = alarmPresentationHeading
         root.addView(alarmPresentationHeading)
