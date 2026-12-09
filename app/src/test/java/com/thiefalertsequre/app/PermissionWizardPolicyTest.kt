@@ -20,6 +20,23 @@ class PermissionWizardPolicyTest {
         )
     }
 
+    @Test fun lowAlarmChannelImportanceIsIncludedInFirstRunWizard() {
+        assertEquals(
+            listOf("alarm_channel"),
+            PermissionWizardPolicy.requiredSteps(
+                notificationsGranted = true,
+                alarmChannelReady = false,
+                exactAlarmSupported = false,
+                exactAlarmGranted = false,
+                fullScreenAccessRequired = false,
+                fullScreenAccessGranted = false,
+                secureDeviceLockReady = true,
+                deviceAdminRequired = false,
+                deviceAdminActive = false
+            )
+        )
+    }
+
     @Test fun enabledOptionalFeaturesRequestOnlyTheirOwnPermissions() {
         assertEquals(
             listOf("camera", "bluetooth"),
