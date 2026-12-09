@@ -3,6 +3,9 @@ package com.thiefalertsequre.app
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationManager
+import android.app.KeyguardManager
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -39,6 +42,17 @@ internal object PermissionChangeMonitor {
             context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         current["camera_permission"] =
             context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        current["secure_device_lock"] =
+            runCatching { context.getSystemService(KeyguardManager::class.java).isDeviceSecure }.getOrDefault(false)
+        current["device_admin"] =
+            runCatching {
+                context.getSystemService(DevicePolicyManager::class.java)
+                    .isAdminActive(ComponentName(context, ThiefAlertAdminReceiver::class.java))
+            }.getOrDefault(false)
+        if (Build.VERSION.SDK_INT >= 26) {
+            current["install_unknown_apps"] =
+                runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
+        }
         current["notifications_enabled"] =
             runCatching { NotificationManagerCompat.from(context).areNotificationsEnabled() }.getOrDefault(false)
         if (Build.VERSION.SDK_INT >= 23) {
