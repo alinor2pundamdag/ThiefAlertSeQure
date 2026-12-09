@@ -280,22 +280,34 @@ class AlarmService : Service() {
         if (!AlarmVolumeController.raiseToMaximum(this, audio)) {
             LocalTamperHistory.record(this, "secondary_alarm_volume_raise_unconfirmed", "Secondary alarm startup continued, but maximum alarm-stream volume was not confirmed")
         }
-        if (audioFocusRequest != null) return
-        val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
+        requestAlarmAudioFocus(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+    }
+
+    private fun requestAlarmAudioFocus(contentType: Int) {
+        val audio = getSystemService(AudioManager::class.java)
+        audioManager = audio
         if (Build.VERSION.SDK_INT >= 26) {
+            if (audioFocusRequest != null) return
+            val attributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(contentType)
+                .build()
             val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(attributes)
                 .setOnAudioFocusChangeListener(audioFocusListener)
                 .setWillPauseWhenDucked(false)
                 .build()
             audioFocusRequest = request
-            runCatching { audio.requestAudioFocus(request) }
+            runCatching { audio.requestAudioFocus(request) }.onFailure {
+                LocalTamperHistory.record(this, "alarm_audio_focus_request_failed", it.javaClass.simpleName + ": " + it.message)
+            }
         } else {
             @Suppress("DEPRECATION")
-            runCatching { audio.requestAudioFocus(audioFocusListener, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN) }
+            runCatching {
+                audio.requestAudioFocus(audioFocusListener, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN)
+            }.onFailure {
+                LocalTamperHistory.record(this, "alarm_audio_focus_request_failed", it.javaClass.simpleName + ": " + it.message)
+            }
         }
     }
 
@@ -420,22 +432,7 @@ class AlarmService : Service() {
         if (!AlarmVolumeController.raiseToMaximum(this, audio)) {
             LocalTamperHistory.record(this, "alarm_volume_raise_unconfirmed", "Built-in tone startup continued, but maximum alarm-stream volume was not confirmed")
         }
-        val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        if (Build.VERSION.SDK_INT >= 26) {
-            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(attributes)
-                .setOnAudioFocusChangeListener(audioFocusListener)
-                .setWillPauseWhenDucked(false)
-                .build()
-            audioFocusRequest = request
-            runCatching { audio.requestAudioFocus(request) }
-        } else {
-            @Suppress("DEPRECATION")
-            runCatching { audio.requestAudioFocus(audioFocusListener, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN) }
-        }
+        requestAlarmAudioFocus(AudioAttributes.CONTENT_TYPE_SONIFICATION)
     }
 
     private fun handleTonePresetFailure(error: Throwable) {
@@ -487,20 +484,9 @@ class AlarmService : Service() {
         }
         val attributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
-        if (Build.VERSION.SDK_INT >= 26) {
-            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(attributes)
-                .setOnAudioFocusChangeListener(audioFocusListener)
-                .setWillPauseWhenDucked(false)
-                .build()
-            audioFocusRequest = request
-            runCatching { audio.requestAudioFocus(request) }
-        } else {
-            @Suppress("DEPRECATION")
-            runCatching { audio.requestAudioFocus(audioFocusListener, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN) }
-        }
+        requestAlarmAudioFocus(AudioAttributes.CONTENT_TYPE_SONIFICATION)
 
         val media = MediaPlayer()
         player = media
@@ -530,7 +516,8 @@ class AlarmService : Service() {
                             else startVibrationFallback()
                         }
                     }
-                } else {                    if (player === prepared) player = null
+                } else {
+                    if (player === prepared) player = null
                     runCatching { prepared.release() }
                 }
             }
