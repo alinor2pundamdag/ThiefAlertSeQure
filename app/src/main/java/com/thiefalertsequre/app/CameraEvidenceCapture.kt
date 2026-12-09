@@ -125,8 +125,8 @@ internal object CameraEvidenceCapture {
     ) {
         val app = activity.applicationContext
         fun completeWithoutCapture() {
-            onResult?.invoke(false)
-            onComplete?.invoke()
+            runCatching { onResult?.invoke(false) }
+            runCatching { onComplete?.invoke() }
         }
         if (!isEnabled(app)) { completeWithoutCapture(); return }
         val permissionGranted = ContextCompat.checkSelfPermission(
@@ -233,12 +233,12 @@ internal object CameraEvidenceCapture {
                 }
             }
             if (event != null) recordFailure(app, event, detail)
-            inFlight.set(false)
             thread.quitSafely()
             resumeFlashIfAlarmStillLatched()
             Handler(Looper.getMainLooper()).post {
-                onResult?.invoke(event == null)
-                onComplete?.invoke()
+                runCatching { onResult?.invoke(event == null) }
+                inFlight.set(false)
+                runCatching { onComplete?.invoke() }
             }
         }
 
