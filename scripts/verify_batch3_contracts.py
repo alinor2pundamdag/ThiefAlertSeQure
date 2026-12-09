@@ -111,6 +111,12 @@ checks = {
         and "setOnlyAlertOnce(!launchFsaa)" in alarm
         and ".setSilent(launchFsaa)" not in alarm
         and "fsaa_full_screen_intent_preflight" in alarm
+        and "sendBroadcast(" in alarm
+        and "FsaaAlarmActivity.ACTION_DISABLE_PRESENTATION" in alarm
+        and "ACTION_DISABLE_PRESENTATION" in fsaa
+        and "ContextCompat.registerReceiver(" in fsaa
+        and "ContextCompat.RECEIVER_NOT_EXPORTED" in fsaa
+        and "fsaa_presentation_disabled_live" in fsaa
         and alarm.index("lockDeviceIfAdminEnabled(alarmStartedAt)") < alarm.index("startAlarmOutputsImmediately()", alarm.index("lockDeviceIfAdminEnabled(alarmStartedAt)"))
         and "loadDataWithBaseURL(" in fsaa
         and "FLAG_KEEP_SCREEN_ON" in fsaa
@@ -121,6 +127,12 @@ checks = {
         'android:showWhenLocked="true"' in manifest
         and 'android:turnScreenOn="true"' in manifest
         and "setTurnScreenOn(true)" in fsaa,
+    "FSAA toggle reports armed state only when the live Android FSI and channel gates pass":
+        "fsaaRuntimeReady" in settings_activity
+        and "FSAA PRESENTATION: ARMED" in settings_activity
+        and "FSAA PRESENTATION: ON BUT BLOCKED" in settings_activity
+        and "alarmChannelImportance >= android.app.NotificationManager.IMPORTANCE_HIGH" in settings_activity
+        and "READY — Android Full-screen intent and HIGH-channel checks pass" in permissions_page,
     "Permission Center does not request unrelated DND, notification-listener, or accessibility access":
         "Do Not Disturb policy access" in permissions_page
         and "Notification Access (notification listener)" in permissions_page
