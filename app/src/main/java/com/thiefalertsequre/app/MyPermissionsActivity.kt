@@ -208,6 +208,11 @@ class MyPermissionsActivity : FragmentActivity() {
 
     private fun wizardSteps(skipped: Set<String>): List<String> {
         val notificationsGranted = notificationsAllowed()
+        val alarmChannelImportance = if (Build.VERSION.SDK_INT >= 26) runCatching {
+            getSystemService(NotificationManager::class.java)?.getNotificationChannel(AlarmService.CHANNEL_ID)?.importance
+        }.getOrNull() else NotificationManager.IMPORTANCE_HIGH
+        val alarmChannelReady = Build.VERSION.SDK_INT < 26 ||
+            (alarmChannelImportance != null && alarmChannelImportance >= NotificationManager.IMPORTANCE_HIGH)
         val exactSupported = Build.VERSION.SDK_INT >= 31
         val exactGranted = !exactSupported || runCatching {
             getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
@@ -228,6 +233,7 @@ class MyPermissionsActivity : FragmentActivity() {
         val adminActive = isDeviceAdminActive()
         val ordered = PermissionWizardPolicy.requiredSteps(
             notificationsGranted = notificationsGranted,
+            alarmChannelReady = alarmChannelReady,
             exactAlarmSupported = exactSupported && monitorEnabled,
             exactAlarmGranted = exactGranted,
             fullScreenAccessRequired = fullScreenRequired,
@@ -248,6 +254,11 @@ class MyPermissionsActivity : FragmentActivity() {
 
     private fun isStepSatisfied(id: String): Boolean = when (id) {
         "notifications" -> notificationsAllowed()
+        "alarm_channel" -> Build.VERSION.SDK_INT < 26 || runCatching {
+            val importance = getSystemService(NotificationManager::class.java)
+                ?.getNotificationChannel(AlarmService.CHANNEL_ID)?.importance
+            importance != null && importance >= NotificationManager.IMPORTANCE_HIGH
+        }.getOrDefault(false)
         "exact" -> Build.VERSION.SDK_INT < 31 || !monitorEnabled ||
             runCatching { getSystemService(AlarmManager::class.java).canScheduleExactAlarms() }.getOrDefault(false)
         "fullscreen" -> Build.VERSION.SDK_INT < 34 || !fsaaEnabled ||
@@ -508,6 +519,7 @@ class MyPermissionsActivity : FragmentActivity() {
 
     private fun wizardTitle(id: String): String = when (id) {
         "notifications" -> "App notifications"
+        "alarm_channel" -> "High-importance alarm channel"
         "exact" -> "Alarms & reminders"
         "fullscreen" -> "Full-screen alarm presentation"
         "secure_lock" -> "Secure Android lock screen"
@@ -519,6 +531,7 @@ class MyPermissionsActivity : FragmentActivity() {
 
     private fun wizardExplanation(id: String): String = when (id) {
         "notifications" -> "Allow notifications so Android can show the persistent protection status and active-alarm recovery controls. The app does not read other apps' notifications."
+        "alarm_channel" -> "Keep the Anti-theft alarm notification channel at HIGH importance so Android can present the active alarm and FSAA full-screen notification. Android owns this setting; the app will not override a lower importance chosen by you."
         "exact" -> "Allow Alarms & reminders so the single 10-second charger-removal countdown and its deadline recovery can be scheduled accurately. Android may delay fallback alarms if this access is denied."
         "fullscreen" -> "Allow full-screen intent access so the original FSAA HTML presentation can open when the alarm activates. Audio and flash remain independent if Android denies this access."
         "secure_lock" -> "Set a device PIN, pattern, or password in Android. The app relies on Android's own Keyguard and never receives the credential."
@@ -530,6 +543,7 @@ class MyPermissionsActivity : FragmentActivity() {
 
     private fun wizardActionLabel(id: String): String = when (id) {
         "notifications" -> "Grant / open notification settings"
+        "alarm_channel" -> "Open alarm channel settings"
         "exact" -> "Open Alarms & reminders"
         "fullscreen" -> "Open full-screen intent access"
         "secure_lock" -> "Open Android screen-lock settings"
