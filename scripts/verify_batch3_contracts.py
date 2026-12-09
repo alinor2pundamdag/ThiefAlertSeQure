@@ -18,6 +18,7 @@ settings = (APP / "SettingsActivity.kt").read_text(encoding="utf-8")
 fsaa = (APP / "FsaaAlarmActivity.kt").read_text(encoding="utf-8")
 manifest = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 permissions_page = (APP / "MyPermissionsActivity.kt").read_text(encoding="utf-8")
+permission_monitor = (APP / "PermissionChangeMonitor.kt").read_text(encoding="utf-8")
 owner_auth = (APP / "OwnerAuthenticationCoordinator.kt").read_text(encoding="utf-8")
 camera_capture = (APP / "CameraEvidenceCapture.kt").read_text(encoding="utf-8")
 evidence_vault = (APP / "LocalEvidenceVault.kt").read_text(encoding="utf-8")
@@ -115,6 +116,12 @@ checks = {
         and "fsaa_activity_launch_not_observed" in alarm
         and "isFsaaNotificationEligible()" in alarm
         and "appNotificationsEnabled" in alarm
+        and "if (fsiEligible)" in alarm
+        and "fsaa_full_screen_notification_gated" in alarm
+        and "fsaaIntentPublishedForAlarmAt = 0L" in alarm
+        and "fsaaNotificationGateChanged" in permission_monitor
+        and "fsaa_permission_refresh_dispatch_failed" in permission_monitor
+        and "AlarmService.ACTION_REFRESH_OUTPUTS" in permission_monitor
         and "if (!keyguardLocked && displayInteractive) return@postDelayed" in alarm
         and "fsaa_html_page_loaded" in fsaa
         and "fsaa_html_load_failed" in fsaa
