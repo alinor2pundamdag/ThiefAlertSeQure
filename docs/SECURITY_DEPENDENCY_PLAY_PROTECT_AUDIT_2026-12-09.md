@@ -39,6 +39,7 @@ Reviewed `OwnerAuthenticationCrypto.kt`, `OwnerAuthenticationProof.kt`, `CameraE
 - Proof is ephemeral, boot/elapsed-time bound, and expires after 30 seconds.
 - The app does not read or store PINs, passwords, patterns, biometric templates, or fingerprint images.
 - Device Admin `watch-login` can report failed device-credential/password attempts. Android does not expose a public callback for failed fingerprint/face attempts on the system lock screen. The app can observe failures from its own BiometricPrompt; universal system-lockscreen biometric-failure detection must not be claimed.
+- A successful native `KeyguardManager.requestDismissKeyguard` callback is now accepted as one fresh, boot-bound owner-authentication proof. This prevents a second in-app BiometricPrompt/device-credential prompt after the system lock screen has already authenticated the owner. Swipe-only Keyguard without a configured secure credential is rejected.
 - Camera capture runs only from a visible/resumed Activity, not a background camera service.
 - Camera photos and local metadata use Android Keystore-backed AES-GCM; authentication proof uses a separate HMAC key.
 - Failed-auth evidence is now retained in a short-lived queue until an encrypted photo is committed. A temporary camera/lifecycle failure is logged and may be retried while the queue is within its TTL. FSAA checks the queue while its Activity is visible over Keyguard.
@@ -121,6 +122,7 @@ Versions read from root Gradle files, wrapper properties, and `app/build.gradle.
 ## Changes in this PR audit pass
 
 - Removed the unintended post-lock delay. The only countdown remains the existing 10-second ProtectionEngine grace period; the optional device lock and all enabled outputs synchronize immediately when the alarm state latches.
+- Accepted successful native Keyguard dismissal as the single owner-authentication completion event, preventing duplicate authentication after a successful device unlock.
 - Added a single owner-controlled primary alarm sound ON/OFF switch. It gates primary audio; secondary alert, FSAA, CFA flash, and haptics remain independent. Volume enforcement/restoration follows the effective audio toggles.
 - Added an active-alarm partial wake lock only while at least one owner-enabled output is active.
 - Made full-screen access readiness conditional on owner-enabled FSAA and cancel stale FSAA notification/activity when FSAA is turned OFF.
