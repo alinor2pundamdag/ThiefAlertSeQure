@@ -110,19 +110,36 @@ internal object CameraEvidenceCapture {
         }
         val failureCount = SafePreferences.int(prefs, KEY_PENDING_FAILURE_COUNT, 1).coerceAtLeast(1)
         // Keep the durable queue until an encrypted photo is actually committed.
-        // A temporary camera/lifecycle failure must not silently erase the failed
-        // native-credential event; a later visible Activity may retry within the TTL.
+        // A newer failure arriving during capture must not be erased by the older save.
+        val retryNewerPending = AtomicBoolean(false)
         capture(
             activity,
             "failed_" + source + "_attempts_" + failureCount,
             authenticationSucceeded = false,
-            onComplete = onComplete,
+            isPendingRetry = true,
+            onComplete = {
+                if (retryNewerPending.get() &&
+                    hasPendingFailedAuthentication(activity) &&
+                    isActivityVisible(activity)
+                ) {
+                    capturePendingFailedAuthentication(activity) {}
+                }
+                onComplete()
+            },
             onResult = { saved ->
                 if (saved) {
-                    if (!prefs.edit().remove(KEY_PENDING_FAILURE_SOURCE).remove(KEY_PENDING_FAILURE_AT)
-                            .remove(KEY_PENDING_FAILURE_COUNT).commit()
-                    ) {
-                        recordFailure(activity.applicationContext, "camera_evidence_pending_failure_clear_failed", "Photo was saved, but the pending failure marker could not be cleared")
+                    val latestSource = SafePreferences.string(prefs, KEY_PENDING_FAILURE_SOURCE, null)
+                    val latestAt = SafePreferences.long(prefs, KEY_PENDING_FAILURE_AT, 0L)
+                    val latestCount = SafePreferences.int(prefs, KEY_PENDING_FAILURE_COUNT, 0)
+                    if (latestSource == source && latestAt == pendingAt && latestCount == failureCount) {
+                        if (!prefs.edit().remove(KEY_PENDING_FAILURE_SOURCE).remove(KEY_PENDING_FAILURE_AT)
+                                .remove(KEY_PENDING_FAILURE_COUNT).commit()
+                        ) {
+                            recordFailure(activity.applicationContext, "camera_evidence_pending_failure_clear_failed", "Photo was saved, but the pending failure marker could not be cleared")
+                        }
+                    } else if (latestSource != null) {
+                        retryNewerPending.set(true)
+                        recordFailure(activity.applicationContext, "camera_evidence_pending_failure_updated_during_capture", "A newer failed authentication event arrived during capture and remains queued")
                     }
                 } else {
                     recordFailure(activity.applicationContext, "camera_evidence_pending_failure_retained", "No encrypted photo was committed; the pending native-credential failure remains queued for a later visible retry")
@@ -136,11 +153,15 @@ internal object CameraEvidenceCapture {
         trigger: String,
         authenticationSucceeded: Boolean,
         onComplete: (() -> Unit)? = null,
-        onResult: ((Boolean) -> Unit)? = null
+        onResult: ((Boolean) -> Unit)? = null,
+        isPendingRetry: Boolean = false
     ) {
         val app = activity.applicationContext
         fun completeWithoutCapture() {
             runCatching { onResult?.invoke(false) }
+            if (!isPendingRetry && hasPendingFailedAuthentication(app) && isActivityVisible(activity)) {
+                runCatching { capturePendingFailedAuthentication(activity) {} }
+            }
             runCatching { onComplete?.invoke() }
         }
         if (!isEnabled(app)) { completeWithoutCapture(); return }
@@ -253,6 +274,9 @@ internal object CameraEvidenceCapture {
             Handler(Looper.getMainLooper()).post {
                 runCatching { onResult?.invoke(event == null) }
                 inFlight.set(false)
+                if (!isPendingRetry && hasPendingFailedAuthentication(app) && isActivityVisible(activity)) {
+                    runCatching { capturePendingFailedAuthentication(activity) {} }
+                }
                 runCatching { onComplete?.invoke() }
             }
         }
