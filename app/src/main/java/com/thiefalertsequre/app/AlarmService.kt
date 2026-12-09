@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import androidx.core.app.NotificationCompat
@@ -35,6 +36,7 @@ class AlarmService : Service() {
     private var thermalFlashSuppressed = false
     private var thermalFlashController: ThermalFlashController? = null
     private var fsaaIntentPublishedForAlarmAt = 0L
+    private var activeAlarmWakeLock: PowerManager.WakeLock? = null
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
         val label = when (change) {
             AudioManager.AUDIOFOCUS_GAIN -> "GAIN"
@@ -120,6 +122,7 @@ class AlarmService : Service() {
             // Promote immediately before locking the device; lockNow() may
             // turn the display off and must not delay the FGS startup deadline.
             startForeground(NOTIFICATION_ID, notification())
+            acquireActiveAlarmWakeLock()
             BatchThreeUiBridge.refresh(this)
             AlarmRecoveryCoordinator.onServiceStarted(this)
             // ProtectionEngine owns the only ten-second countdown. Once the
@@ -133,6 +136,7 @@ class AlarmService : Service() {
             AlarmRecoveryCoordinator.onStartFailure(
                 this, "Android refused to keep the alarm foreground service running"
             )
+            releaseActiveAlarmWakeLock()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -148,9 +152,50 @@ class AlarmService : Service() {
      * Start FSAA and all independently enabled alarm outputs immediately after
      * the single ProtectionEngine charger-removal countdown has latched the alarm.
      */
+    private fun acquireActiveAlarmWakeLock() {
+        val powerManager = getSystemService(PowerManager::class.java)
+        val lock = activeAlarmWakeLock ?: runCatching {
+            powerManager.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "$packageName:ActiveAlarmOutputs"
+            ).apply { setReferenceCounted(false) }
+        }.getOrElse { error ->
+            LocalTamperHistory.record(
+                this, "alarm_wake_lock_create_failed",
+                error.javaClass.simpleName + ": " + error.message
+            )
+            return
+        }.also { activeAlarmWakeLock = it }
+        if (!lock.isHeld) {
+            runCatching { lock.acquire() }.onFailure { error ->
+                LocalTamperHistory.record(
+                    this, "alarm_wake_lock_acquire_failed",
+                    error.javaClass.simpleName + ": " + error.message
+                )
+            }
+        }
+    }
+
+    private fun releaseActiveAlarmWakeLock() {
+        val lock = activeAlarmWakeLock ?: return
+        if (lock.isHeld) {
+            runCatching { lock.release() }.onFailure { error ->
+                LocalTamperHistory.record(
+                    this, "alarm_wake_lock_release_failed",
+                    error.javaClass.simpleName + ": " + error.message
+                )
+            }
+        }
+        activeAlarmWakeLock = null
+    }
+
     private fun startAlarmOutputsImmediately() {
         val state = ProtectionStore(this).read()
-        if (state.mode != ProtectionMode.ALARM_TRIGGERED) return
+        if (state.mode != ProtectionMode.ALARM_TRIGGERED) {
+            releaseActiveAlarmWakeLock()
+            return
+        }
+        acquireActiveAlarmWakeLock()
 
         if (AlarmPresentationSettings.isFsaaEnabled(this) &&
             fsaaIntentPublishedForAlarmAt != state.changedAtEpochMs
@@ -534,6 +579,7 @@ class AlarmService : Service() {
     }
 
     private fun stopAlarm() {
+        releaseActiveAlarmWakeLock()
         runCatching {
             getSystemService(NotificationManager::class.java).cancel(FSAA_NOTIFICATION_ID)
         }.onFailure {
@@ -583,6 +629,7 @@ class AlarmService : Service() {
     }
 
     override fun onDestroy() {
+        releaseActiveAlarmWakeLock()
         volumeHandler.removeCallbacks(volumeEnforcement)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             thermalFlashController?.stop()
