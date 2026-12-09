@@ -298,7 +298,6 @@ class BluetoothCenterActivity : FragmentActivity() {
     }
 
     private fun enableA2() {
-        enableAfterPermission = false
         val prefs = getSharedPreferences(ProtectionMonitorService.PREFS, MODE_PRIVATE)
         when (val registry = TrustedBluetoothRegistry.readResult(prefs)) {
             is PreferenceRead.Corrupt -> {
