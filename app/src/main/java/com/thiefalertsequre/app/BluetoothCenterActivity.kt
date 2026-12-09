@@ -438,7 +438,7 @@ class BluetoothCenterActivity : FragmentActivity() {
                         try {
                             val report = RootCapabilityInspector.verifyRootAuthorization()
                             val diagnostics = if (report.isRootAuthorized) {
-                                RootCapabilityInspector.collectBluetoothDiagnostics()
+                                RootCapabilityInspector.collectBluetoothDiagnostics(report)
                             } else report.detail
                             val output = buildString {
                                 append("Root status: " + report.status + "\n" + report.detail)
