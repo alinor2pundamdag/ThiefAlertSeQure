@@ -117,6 +117,8 @@ checks = {
         and "fsaa_html_page_loaded" in fsaa
         and "fsaa_html_load_failed" in fsaa
         and "fsaa_html_load_requested" in fsaa
+        and "KEY_LAST_HTML_LOADED_ALARM_AT" in fsaa
+        and "KEY_LAST_LAUNCH_ALARM_AT" in fsaa
         and "sendBroadcast(" in alarm
         and "FsaaAlarmActivity.ACTION_DISABLE_PRESENTATION" in alarm
         and "ACTION_DISABLE_PRESENTATION" in fsaa
@@ -133,10 +135,17 @@ checks = {
         'android:showWhenLocked="true"' in manifest
         and 'android:turnScreenOn="true"' in manifest
         and "setTurnScreenOn(true)" in fsaa,
-    "FSAA toggle reports armed state only when the live Android FSI and channel gates pass":
+    "FSAA toggle reports actual runtime state and surfaces dispatch failures":
         "fsaaRuntimeReady" in settings_activity
         and "FSAA PRESENTATION: ARMED" in settings_activity
-        and "FSAA PRESENTATION: ON BUT BLOCKED" in settings_activity
+        and "FSAA PRESENTATION: ACTIVE" in settings_activity
+        and "FSAA PRESENTATION: FAILED" in settings_activity
+        and "FSAA PRESENTATION: POSTED" in settings_activity
+        and "FSAA PRESENTATION: NOT DISPATCHED" in settings_activity
+        and "fsaa_setting_refresh_failed" in settings_activity
+        and "setting rollback=" in settings_activity
+        and "KEY_LAST_NOTIFICATION_POSTED_ALARM_AT" in settings_activity
+        and "KEY_LAST_HTML_LOADED_ALARM_AT" in settings_activity
         and "alarmChannelImportance >= android.app.NotificationManager.IMPORTANCE_HIGH" in settings_activity
         and "READY — Android Full-screen intent and HIGH-channel checks pass" in permissions_page,
     "Permission Center does not request unrelated DND, notification-listener, or accessibility access":
