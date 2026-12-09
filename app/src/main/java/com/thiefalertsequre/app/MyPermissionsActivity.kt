@@ -120,7 +120,7 @@ class MyPermissionsActivity : FragmentActivity() {
 
         renderWizard(root, palette)
         root.addView(space(12))
-        root.addView(text("RUNTIME PERMISSIONS & SPECIAL ACCESS", 11f, palette.primary, true))
+        root.addView(text("RUNTIME PERMISSIONS, SPECIAL ACCESS & PLATFORM CAPABILITIES", 11f, palette.primary, true))
         root.addView(space(8))
         rows.forEach { row ->
             root.addView(card(palette) {
