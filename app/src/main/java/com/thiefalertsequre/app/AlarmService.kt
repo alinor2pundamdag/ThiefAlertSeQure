@@ -52,6 +52,10 @@ class AlarmService : Service() {
     private val volumeEnforcement = object : Runnable {
         override fun run() {
             if (ProtectionStore(this@AlarmService).read().mode != ProtectionMode.ALARM_TRIGGERED) return
+            if (!hasAnyAlarmAudioEnabled()) {
+                restoreAlarmVolumeIfNeeded()
+                return
+            }
             AlarmVolumeController.enforceMaximum(getSystemService(AudioManager::class.java))
             volumeHandler.postDelayed(this, VOLUME_ENFORCEMENT_INTERVAL_MS)
         }
@@ -195,7 +199,7 @@ class AlarmService : Service() {
             releaseActiveAlarmWakeLock()
             return
         }
-        acquireActiveAlarmWakeLock()
+        if (hasAnyEnabledAlarmOutput()) acquireActiveAlarmWakeLock() else releaseActiveAlarmWakeLock()
 
         if (AlarmPresentationSettings.isFsaaEnabled(this) &&
             fsaaIntentPublishedForAlarmAt != state.changedAtEpochMs
@@ -218,12 +222,11 @@ class AlarmService : Service() {
                 )
             }
         }
-        if (player == null && toneController == null) startAlarmAudio()
+        syncPrimaryAlarm()
         syncAlarmFlash()
         syncSecondaryAlarm()
         syncAlarmHaptics()
-        volumeHandler.removeCallbacks(volumeEnforcement)
-        volumeHandler.post(volumeEnforcement)
+        syncVolumeEnforcement()
         LocalTamperHistory.record(
             this, "fsaa_alarm_outputs_started",
             "Enabled alarm audio, CFA flash, and haptics started immediately at alarm activation"
@@ -249,6 +252,96 @@ class AlarmService : Service() {
         }
     }
 
+    private fun syncPrimaryAlarm() {
+        val shouldRun = ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED &&
+            AlarmSoundStore.isAlarmSoundEnabled(this)
+        if (!shouldRun) {
+            stopPrimaryAlarmAudio()
+            return
+        }
+        if (player == null && toneController == null) startAlarmAudio()
+    }
+
+    private fun stopPrimaryAlarmAudio() {
+        runCatching { toneController?.stop() }
+        toneController = null
+        runCatching { player?.stop() }
+        runCatching { player?.release() }
+        player = null
+        releaseAudioFocusIfNoAlarmAudio()
+    }
+
+    private fun requestSecondaryAlarmAudioFocusAndVolume() {
+        val audio = getSystemService(AudioManager::class.java)
+        audioManager = audio
+        if (!AlarmVolumeController.raiseToMaximum(this, audio)) {
+            LocalTamperHistory.record(this, "secondary_alarm_volume_raise_unconfirmed", "Secondary alarm startup continued, but maximum alarm-stream volume was not confirmed")
+        }
+        if (audioFocusRequest != null) return
+        val attributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        if (Build.VERSION.SDK_INT >= 26) {
+            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(attributes)
+                .setOnAudioFocusChangeListener(audioFocusListener)
+                .setWillPauseWhenDucked(false)
+                .build()
+            audioFocusRequest = request
+            runCatching { audio.requestAudioFocus(request) }
+        } else {
+            @Suppress("DEPRECATION")
+            runCatching { audio.requestAudioFocus(audioFocusListener, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN) }
+        }
+    }
+
+    private fun releaseAudioFocusIfNoAlarmAudio() {
+        if (hasAnyAlarmAudioEnabled()) return
+        audioManager?.let { manager ->
+            if (Build.VERSION.SDK_INT >= 26) {
+                audioFocusRequest?.let { request -> runCatching { manager.abandonAudioFocusRequest(request) } }
+            } else {
+                @Suppress("DEPRECATION")
+                runCatching { manager.abandonAudioFocus(audioFocusListener) }
+            }
+        }
+        audioFocusRequest = null
+        audioManager = null
+    }
+
+    private fun hasAnyAlarmAudioEnabled(): Boolean =
+        AlarmSoundStore.isAlarmSoundEnabled(this) ||
+            (AlarmSoundStore.isSecondaryAlarmEnabled(this) &&
+                AlarmSoundStore.isReadable(this, AlarmSoundStore.ALERT))
+
+    private fun hasAnyEnabledAlarmOutput(): Boolean =
+        AlarmPresentationSettings.isFsaaEnabled(this) ||
+            hasAnyAlarmAudioEnabled() ||
+            AlarmFlashSettings.isEnabled(this) ||
+            AlarmHapticsPolicy.isEnabled(this)
+
+    private fun syncVolumeEnforcement() {
+        volumeHandler.removeCallbacks(volumeEnforcement)
+        if (ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED && hasAnyAlarmAudioEnabled()) {
+            volumeHandler.post(volumeEnforcement)
+        } else if (ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED) {
+            restoreAlarmVolumeIfNeeded()
+        }
+    }
+
+    private fun restoreAlarmVolumeIfNeeded() {
+        val restored = runCatching {
+            AlarmVolumeController.restore(this, getSystemService(AudioManager::class.java))
+        }.getOrElse { error ->
+            LocalTamperHistory.record(this, "alarm_volume_restore_exception", error.javaClass.simpleName + ": " + error.message)
+            false
+        }
+        if (!restored) {
+            LocalTamperHistory.record(this, "alarm_volume_restore_unconfirmed", "Alarm audio is OFF, but Android did not confirm restoration of the saved alarm volume")
+        }
+    }
+
     /** Optional looping secondary alarm; it never replaces or gates the primary alarm. */
     private fun syncSecondaryAlarm() {
         val state = ProtectionStore(this).read()
@@ -260,10 +353,12 @@ class AlarmService : Service() {
         }
         if (secondaryPlayer != null) return
         val uri = AlarmSoundStore.uri(this, AlarmSoundStore.ALERT)
-        if (uri == null) {
-            LocalTamperHistory.record(this, "secondary_alarm_unavailable", "Secondary alarm is enabled but no owner-selected alert sound is available")
+        if (uri == null || !AlarmSoundStore.isReadable(this, AlarmSoundStore.ALERT)) {
+            LocalTamperHistory.record(this, "secondary_alarm_unavailable", "Secondary alarm is enabled but its owner-selected alert sound is missing or unreadable")
+            releaseAudioFocusIfNoAlarmAudio()
             return
         }
+        requestSecondaryAlarmAudioFocusAndVolume()
         val media = MediaPlayer()
         secondaryPlayer = media
         try {
@@ -313,6 +408,7 @@ class AlarmService : Service() {
         secondaryPlayer = null
         runCatching { active?.stop() }
         runCatching { active?.release() }
+        releaseAudioFocusIfNoAlarmAudio()
     }
 
     private fun requestToneAudioFocus() {
@@ -352,6 +448,9 @@ class AlarmService : Service() {
     }
 
     private fun startAlarmAudio() {
+        if (!AlarmSoundStore.isAlarmSoundEnabled(this) ||
+            ProtectionStore(this).read().mode != ProtectionMode.ALARM_TRIGGERED
+        ) return
         val defaultUri = Uri.parse("android.resource://$packageName/${R.raw.default_alarm}")
         val selectedUri = AlarmSoundStore.uri(this, AlarmSoundStore.ALARM)
         if (selectedUri == null) {
@@ -373,6 +472,9 @@ class AlarmService : Service() {
     }
 
     private fun startAlarmAudio(soundUri: Uri, usingDefault: Boolean, defaultUri: Uri) {
+        if (!AlarmSoundStore.isAlarmSoundEnabled(this) ||
+            ProtectionStore(this).read().mode != ProtectionMode.ALARM_TRIGGERED
+        ) return
         val audio = getSystemService(AudioManager::class.java)
         audioManager = audio
         if (!AlarmVolumeController.raiseToMaximum(this, audio)) {
@@ -403,7 +505,10 @@ class AlarmService : Service() {
             media.setWakeMode(this, android.os.PowerManager.PARTIAL_WAKE_LOCK)
             media.isLooping = true
             media.setOnPreparedListener { prepared ->
-                if (ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED) {
+                if (player === prepared &&
+                    ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED &&
+                    AlarmSoundStore.isAlarmSoundEnabled(this)
+                ) {
                     runCatching {
                         prepared.start()
                         LocalTamperHistory.record(
@@ -431,9 +536,13 @@ class AlarmService : Service() {
                 LocalTamperHistory.record(this, "alarm_audio_decode_failed", "MediaPlayer error $what/$extra")
                 if (player === failed) player = null
                 runCatching { failed.release() }
-                if (ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED && !usingDefault) {
+                if (ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED &&
+                    AlarmSoundStore.isAlarmSoundEnabled(this) && !usingDefault
+                ) {
                     startAlarmAudio(defaultUri, true, defaultUri)
-                } else if (ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED) {
+                } else if (ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED &&
+                    AlarmSoundStore.isAlarmSoundEnabled(this)
+                ) {
                     startVibrationFallback()
                 }
                 true
@@ -579,6 +688,7 @@ class AlarmService : Service() {
     }
 
     private fun stopAlarm() {
+        volumeHandler.removeCallbacks(volumeEnforcement)
         releaseActiveAlarmWakeLock()
         runCatching {
             getSystemService(NotificationManager::class.java).cancel(FSAA_NOTIFICATION_ID)
