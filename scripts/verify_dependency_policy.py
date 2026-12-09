@@ -66,15 +66,23 @@ for workflow_name in (".github/workflows/android.yml", ".github/workflows/releas
         or "gradle/verification-metadata.xml" not in workflow
     ):
         errors.append(f"{workflow_name} must generate and preserve resolved Gradle locks and artifact verification metadata")
-    if "osv-scanner" not in workflow or "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8" not in workflow:
+    if ("osv-scanner" not in workflow or "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8" not in workflow
+            or "osv-runtime-vulnerabilities.json" not in workflow
+            or "osv-all-configurations.json" not in workflow
+            or "runtime-dependency-sbom.cdx.json" not in workflow
+            or "audit_dependency_licenses.py" not in workflow
+            or "summarize_osv_dependency_audit.py" not in workflow):
         errors.append(f"{workflow_name} must install the pinned, checksum-verified OSV-Scanner binary")
     if (
-        "osv-vulnerabilities.json" not in workflow
+        "osv-all-configurations.json" not in workflow
+        or "osv-runtime-vulnerabilities.json" not in workflow
         or "cyclonedx-1-6" not in workflow
-        or "--licenses ." not in workflow
-        or "dependency-licenses.txt" not in workflow
+        or "dependency-licenses.json" not in workflow
+        or "dependency-licenses.csv" not in workflow
+        or "runtime/gradle.lockfile" not in workflow
+        or "osv-dependency-summary.json" not in workflow
     ):
-        errors.append(f"{workflow_name} must emit vulnerability, CycloneDX SBOM, and dependency-license reports")
+        errors.append(f"{workflow_name} must emit full/runtime vulnerability reports, CycloneDX SBOMs, and POM license inventories")
 
 for path, source in (
     ("build.gradle.kts", root_build),
