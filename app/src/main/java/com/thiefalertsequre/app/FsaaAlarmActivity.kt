@@ -218,7 +218,8 @@ class FsaaAlarmActivity : Activity() {
         }
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (!keyguard.isKeyguardLocked) {
-            handoffToOwnerAuthentication()
+            if (keyguardObserved) completeObservedKeyguardUnlock()
+            else handoffToOwnerAuthentication()
             return
         }
         if (!keyguard.isDeviceSecure) {
