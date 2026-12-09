@@ -91,10 +91,10 @@ These permissions being present does not prove malware and does not guarantee Pl
 
 Versions read from root Gradle files, wrapper properties, and `app/build.gradle.kts`:
 
-| Component | Current | Latest stable found in official release notes (2026-12-09) | Note |
+| Component | Current | Official stable / relevant migration baseline (2026-12-09) | Note |
 |---|---:|---:|---|
-| Android Gradle Plugin | 8.10.1 | Not upgraded | Material 1.14.0 documents AGP 8.11.1 / Gradle 8.13. |
-| Gradle wrapper | 8.11.1 | Not upgraded | Distribution SHA-256 is pinned; `validateDistributionUrl=true`. |
+| Android Gradle Plugin | 8.10.1 | 9.4 latest line; 8.11.1 baseline for Material 1.14.0 | AGP 9.x is a separate toolchain migration; Material 1.14.0 itself documents AGP 8.11.1 / Gradle 8.13. |
+| Gradle wrapper | 8.11.1 | 9.6.0 for AGP 9.4; 8.13 for AGP 8.11 | Do not jump toolchains blindly. Distribution SHA-256 is pinned; `validateDistributionUrl=true`. |
 | Kotlin plugin | 2.2.21 | Not upgraded | Build verification required before migration. |
 | compileSdk / targetSdk / minSdk | 36 / 36 / 26 | — | Android 8.0+ minimum; runtime compatibility still needs physical tests. |
 | `androidx.core:core-ktx` | 1.15.0 | 1.19.1 | Update candidate after dependency resolution. |
