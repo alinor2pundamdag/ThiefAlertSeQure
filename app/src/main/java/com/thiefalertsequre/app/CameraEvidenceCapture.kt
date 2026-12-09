@@ -216,7 +216,7 @@ internal object CameraEvidenceCapture {
             inFlight.set(false)
             thread.quitSafely()
             recordFailure(app, "camera_evidence_reader_failed", "Android could not create a bounded JPEG image reader")
-            onComplete?.invoke()
+            completeWithoutCapture()
             return
         }
 
