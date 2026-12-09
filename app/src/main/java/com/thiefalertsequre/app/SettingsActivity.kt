@@ -408,7 +408,7 @@ class SettingsActivity : FragmentActivity() {
             addSystemSettingAction("Android full-screen intent access (system permission)", "Full-screen intent permission",
                 "When FSAA is ON, Android 14+ may require separate full-screen intent access. If Android denies it, the ongoing alarm notification and independently enabled sound/flash still operate; the single countdown and optional device lock remain independent.") { openFullScreenIntentSettings() }
         } else {
-            root.addView(text("FSAA is OFF. Full-screen intent access is not required until you enable FSAA in Alarm Display settings.", 12f, R.color.tas_muted, false))
+            root.addView(text("FSAA is OFF. Full-screen intent access is not required until you enable FSAA in Alarm Display settings.", 12f, getColor(R.color.tas_muted), false))
         }
         val securityHeading = text("SCREEN LOCK & DEVICE ADMIN", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_SECURITY] = securityHeading
