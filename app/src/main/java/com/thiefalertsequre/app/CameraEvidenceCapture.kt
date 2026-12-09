@@ -55,10 +55,22 @@ internal object CameraEvidenceCapture {
     fun captureAfterSuccessfulAuthentication(activity: Activity) =
         capture(activity, "successful_owner_authentication", authenticationSucceeded = true)
 
-    fun captureAfterFailedAuthentication(activity: Activity, source: String, onComplete: (() -> Unit)? = null) =
-        capture(activity, "failed_" + source.take(40), authenticationSucceeded = false, onComplete = onComplete)
+    fun captureAfterFailedAuthentication(activity: Activity, source: String, onComplete: (() -> Unit)? = null) {
+        capture(
+            activity,
+            "failed_" + source.take(40),
+            authenticationSucceeded = false,
+            onComplete = onComplete,
+            onResult = { saved ->
+                if (!saved) queueFailedAuthenticationCapture(activity, source, 1)
+            }
+        )
+    }
 
-    fun queueFailedDeviceCredentialCapture(context: Context, failedAttempts: Int) {
+    fun queueFailedDeviceCredentialCapture(context: Context, failedAttempts: Int) =
+        queueFailedAuthenticationCapture(context, "device_credential", failedAttempts)
+
+    private fun queueFailedAuthenticationCapture(context: Context, source: String, failedAttempts: Int) {
         if (!isEnabled(context) ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
             ProtectionStore(context).read().mode != ProtectionMode.ALARM_TRIGGERED
@@ -68,11 +80,14 @@ internal object CameraEvidenceCapture {
             SafePreferences.int(prefs, KEY_PENDING_FAILURE_COUNT, 0) + 1,
             failedAttempts.coerceAtLeast(1)
         )
-        prefs.edit()
-            .putString(KEY_PENDING_FAILURE_SOURCE, "device_credential")
+        val saved = prefs.edit()
+            .putString(KEY_PENDING_FAILURE_SOURCE, source.take(40))
             .putLong(KEY_PENDING_FAILURE_AT, System.currentTimeMillis())
             .putInt(KEY_PENDING_FAILURE_COUNT, nextCount)
             .commit()
+        if (!saved) {
+            recordFailure(context.applicationContext, "camera_evidence_pending_failure_queue_failed", "Could not persist a failed authentication event for a later visible camera retry")
+        }
     }
 
     fun hasPendingFailedAuthentication(context: Context): Boolean {
