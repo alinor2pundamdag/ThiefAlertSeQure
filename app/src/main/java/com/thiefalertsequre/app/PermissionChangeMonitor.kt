@@ -8,10 +8,12 @@ import android.app.admin.DevicePolicyManager
 import android.location.LocationManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 
 /**
  * Detects permission and special-access changes when the owner returns to the app.
@@ -83,10 +85,18 @@ internal object PermissionChangeMonitor {
 
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val editor = prefs.edit()
+        var fsaaNotificationGateChanged = false
         current.forEach { (key, granted) ->
             if (prefs.contains(key)) {
                 when (val previous = SafePreferences.readBoolean(prefs, key, granted)) {
                     is PreferenceRead.Value -> if (previous.value != granted) {
+                        if (key in setOf(
+                                "post_notifications",
+                                "notifications_enabled",
+                                "full_screen_intent",
+                                "alarm_channel_high"
+                            )
+                        ) fsaaNotificationGateChanged = true
                         LocalTamperHistory.record(
                             context,
                             "android_access_changed",
@@ -102,6 +112,26 @@ internal object PermissionChangeMonitor {
         }
         if (!editor.commit()) {
             LocalTamperHistory.record(context, "permission_snapshot_commit_failed", "Could not persist the latest Android access snapshot")
+            return@synchronized
+        }
+        if (fsaaNotificationGateChanged &&
+            ProtectionStore(context).read().mode == ProtectionMode.ALARM_TRIGGERED &&
+            AlarmPresentationSettings.isFsaaEnabled(context)
+        ) {
+            runCatching {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, AlarmService::class.java)
+                        .setAction(AlarmService.ACTION_REFRESH_OUTPUTS)
+                )
+            }.onFailure {
+                LocalTamperHistory.record(
+                    context,
+                    "fsaa_permission_refresh_dispatch_failed",
+                    "Android FSAA permission/channel changed but active alarm refresh could not be dispatched: " +
+                        it.javaClass.simpleName + ": " + it.message
+                )
+            }
         }
     }
 }
