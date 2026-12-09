@@ -4,6 +4,7 @@ package com.thiefalertsequre.app
 internal object PermissionWizardPolicy {
     fun requiredSteps(
         notificationsGranted: Boolean,
+        alarmChannelReady: Boolean = true,
         exactAlarmSupported: Boolean,
         exactAlarmGranted: Boolean,
         fullScreenAccessRequired: Boolean,
@@ -20,6 +21,7 @@ internal object PermissionWizardPolicy {
         skipped: Set<String> = emptySet()
     ): List<String> = buildList {
         if (!notificationsGranted) add("notifications")
+        if (!alarmChannelReady) add("alarm_channel")
         if (exactAlarmSupported && !exactAlarmGranted) add("exact")
         if (fullScreenAccessRequired && !fullScreenAccessGranted) add("fullscreen")
         if (!secureDeviceLockReady) add("secure_lock")
