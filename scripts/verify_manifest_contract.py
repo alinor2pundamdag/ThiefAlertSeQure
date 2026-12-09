@@ -119,7 +119,7 @@ main = component("activity", "MainActivity")
 if main is not None and main.get(ANDROID + "exported") != "true":
     errors.append("MainActivity must remain exported for the launcher")
 
-for name in ("SettingsActivity", "BluetoothCenterActivity", "DeviceIntelligenceActivity", "ThemeActivity", "SetupStatusActivity", "AboutActivity"):
+for name in ("SettingsActivity", "MyPermissionsActivity", "BluetoothCenterActivity", "DeviceIntelligenceActivity", "ThemeActivity", "SetupStatusActivity", "AboutActivity"):
     item = component("activity", name)
     if item is not None and item.get(ANDROID + "exported") != "false":
         errors.append(name + " must remain non-exported")
