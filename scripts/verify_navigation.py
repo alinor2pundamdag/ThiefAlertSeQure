@@ -299,6 +299,44 @@ if (
     or "Open My Permissions • all Android access" not in main_activity
 ):
     errors.append("Permission and special-access entry points must be centralized in My Permissions without duplicate Protect/Settings actions")
+bluetooth_activity = (APP / "BluetoothCenterActivity.kt").read_text(encoding="utf-8")
+for screen_name, screen_source in (
+    ("SettingsActivity", settings_activity),
+    ("BluetoothCenterActivity", bluetooth_activity),
+    ("SetupStatusActivity", setup_activity),
+):
+    duplicate_request_markers = (
+        "ActivityResultContracts.RequestPermission()",
+        "ActivityResultContracts.RequestMultiplePermissions()",
+        "ACTION_REQUEST_SCHEDULE_EXACT_ALARM",
+        "ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT",
+        "ACTION_MANAGE_UNKNOWN_APP_SOURCES",
+        "ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+        "ACTION_ADD_DEVICE_ADMIN",
+        "ACTION_APP_NOTIFICATION_SETTINGS",
+    )
+    if any(marker in screen_source for marker in duplicate_request_markers):
+        errors.append(screen_name + " must not request Android permissions or special access outside My Permissions")
+if (
+    "Open My Permissions • Bluetooth Connect" not in bluetooth_activity
+    or "connectPermission.launch" in bluetooth_activity
+    or "Intent(this, MyPermissionsActivity::class.java)" not in settings_activity
+    or "Intent(this, MyPermissionsActivity::class.java)" not in setup_activity
+    or "requestCameraEvidencePermission" in settings_activity
+    or "requestEvidenceLocation.launch" in settings_activity
+    or "requestCurrentEvidenceLocation.launch" in settings_activity
+):
+    errors.append("Camera, location, Bluetooth, installer and setup access must route through the single My Permissions center")
+if not all(marker in permissions_activity for marker in (
+    "ActivityResultContracts.RequestPermission()",
+    "ActivityResultContracts.RequestMultiplePermissions()",
+    "ACTION_REQUEST_SCHEDULE_EXACT_ALARM",
+    "ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT",
+    "ACTION_MANAGE_UNKNOWN_APP_SOURCES",
+    "ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+    "ACTION_ADD_DEVICE_ADMIN",
+)):
+    errors.append("My Permissions must own all runtime permission and special-access request launchers")
 if not all(label in permissions_activity for label in (
     "ALARM & NOTIFICATION ACCESS", "DEVICE AUTHENTICATION & LOCK",
     "OPTIONAL EVIDENCE & CONNECTIVITY", "BACKGROUND & APP INSTALLATION",
