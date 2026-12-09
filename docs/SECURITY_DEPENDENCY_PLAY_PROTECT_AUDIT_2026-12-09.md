@@ -99,11 +99,22 @@ Versions read from root Gradle files, wrapper properties, and `app/build.gradle.
 ### Dependency audit gaps
 
 - No Gradle dependency lockfile or `gradle/verification-metadata.xml`.
-- No resolved `debugRuntimeClasspath` / `releaseRuntimeClasspath` graph or SBOM on this head.
-- No OSV/CVE scan of the resolved transitive graph.
+- Android CI now resolves and uploads `debugRuntimeClasspath` and `releaseRuntimeClasspath` reports. No current-head workflow has produced those artifacts yet, so the resolved graph is still **NOT VERIFIED**.
+- No SBOM or OSV/CVE scan of the resolved transitive graph.
 - Dependabot is configured for weekly Gradle and GitHub Actions updates.
 - CodeQL is configured for Java/Kotlin and GitHub Actions with the security-extended query suite; it is not a dependency CVE scanner.
 - The inspected manifest and updater path use GitHub HTTPS for owner-initiated release checks/downloads. A repository-wide network-call inventory remains open; no global no-network/telemetry claim is made.
+
+### Official release-note references
+
+- [AndroidX Core](https://developer.android.com/jetpack/androidx/releases/core)
+- [AndroidX Activity](https://developer.android.com/jetpack/androidx/releases/activity)
+- [AndroidX Fragment](https://developer.android.com/jetpack/androidx/releases/fragment)
+- [AndroidX Biometric](https://developer.android.com/jetpack/androidx/releases/biometric)
+- [AndroidX Lifecycle](https://developer.android.com/jetpack/androidx/releases/lifecycle)
+- [AndroidX DocumentFile](https://developer.android.com/jetpack/androidx/releases/documentfile)
+- [Material Components for Android releases](https://github.com/material-components/material-components-android/releases)
+- [Android Gradle Plugin release notes](https://developer.android.com/build/releases/gradle-plugin)
 
 **Decision:** do not bump dependencies blindly without a successful build/regression run. First update the wrapper/toolchain to the minimum required by selected stable libraries, then update AndroidX in a dedicated commit and run JVM tests, lint, debug/release assembly, dependency resolution, and physical auth/camera regressions. Old does not automatically mean vulnerable; this is update debt, not a confirmed CVE finding.
 
