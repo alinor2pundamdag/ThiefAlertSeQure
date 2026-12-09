@@ -239,7 +239,7 @@ class SettingsActivity : FragmentActivity() {
         root.addView(alarmPresentationHeading)
         root.addView(space(8))
         root.addView(text(
-            "Choose whether the fixed full-screen alarm presentation appears during an active alarm. This setting is independent of automatic device locking, which is managed under SCREEN LOCK & DEVICE ADMIN. Turning FSAA OFF does not disable charger monitoring, the ten-second unplug grace period, alarm audio, or owner authentication. Android still controls full-screen notification eligibility.",
+            "Choose whether the original full-screen HTML alarm presentation appears during an active alarm. This setting is independent of automatic device locking, which is managed under SCREEN LOCK & DEVICE ADMIN. Turning FSAA OFF does not disable charger monitoring, the single ten-second unplug grace period, alarm audio, CFA flash, haptics, or owner authentication. Android still controls full-screen notification eligibility.",
             13f, R.color.tas_muted
         ))
         val fullScreenAccessGranted = Build.VERSION.SDK_INT < 34 ||
