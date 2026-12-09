@@ -16,6 +16,8 @@ presentation_policy = (APP / "AlarmPresentationPolicy.kt").read_text(encoding="u
 protection_engine = (APP / "ProtectionEngine.kt").read_text(encoding="utf-8")
 settings = (APP / "SettingsActivity.kt").read_text(encoding="utf-8")
 fsaa = (APP / "FsaaAlarmActivity.kt").read_text(encoding="utf-8")
+manifest = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+permissions_page = (APP / "MyPermissionsActivity.kt").read_text(encoding="utf-8")
 owner_auth = (APP / "OwnerAuthenticationCoordinator.kt").read_text(encoding="utf-8")
 camera_capture = (APP / "CameraEvidenceCapture.kt").read_text(encoding="utf-8")
 evidence_vault = (APP / "LocalEvidenceVault.kt").read_text(encoding="utf-8")
@@ -106,13 +108,25 @@ checks = {
         and "private const val LEGACY_FSAA_NOTIFICATION_ID = 43" in alarm
         and "cancel(LEGACY_FSAA_NOTIFICATION_ID)" in alarm
         and "notify(FSAA_NOTIFICATION_ID" not in alarm
-        and "setOnlyAlertOnce(true)" in alarm
+        and "setOnlyAlertOnce(!launchFsaa)" in alarm
+        and ".setSilent(launchFsaa)" in alarm
+        and "fsaa_full_screen_intent_preflight" in alarm
+        and "fsaa_full_screen_intent_preflight" in alarm
         and alarm.index("lockDeviceIfAdminEnabled(alarmStartedAt)") < alarm.index("startAlarmOutputsImmediately()", alarm.index("lockDeviceIfAdminEnabled(alarmStartedAt)"))
         and "loadDataWithBaseURL(" in fsaa
         and "FLAG_KEEP_SCREEN_ON" in fsaa
         and "FLAG_FULLSCREEN" in fsaa
         and "brightness.screenBrightness = 1.0f" in fsaa
         and 'assets.open("fsaa_alarm_dashboard.html")' in fsaa,
+    "FSAA manifest declares lock-screen visibility and screen wake before Activity resume":
+        'android:showWhenLocked="true"' in manifest
+        and 'android:turnScreenOn="true"' in manifest
+        and "setTurnScreenOn(true)" in fsaa,
+    "Permission Center does not request unrelated DND, notification-listener, or accessibility access":
+        "Do Not Disturb policy access" in permissions_page
+        and "Notification Access (notification listener)" in permissions_page
+        and "Accessibility Service" in permissions_page
+        and "CONFIGURED — no separate Special Access permission exists" in permissions_page,
     "successful owner authentication dispatches an explicit authenticated alarm-stop command":
         "AlarmService.stopAfterAuthenticatedDisarm(appContext)" in owner_auth
         and "ACTION_STOP_IF_AUTHENTICATED" in alarm
