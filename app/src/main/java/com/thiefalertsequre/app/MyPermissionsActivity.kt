@@ -356,9 +356,9 @@ class MyPermissionsActivity : FragmentActivity() {
             AccessRow("admin", "Device Administrator", "DeviceAdminReceiver policies: force-lock, watch-login", "Automatic Screen Lock and failed device-credential event detection", adminStatus, "Owner activation is required. This is not Device Owner enrollment and does not grant kiosk privileges.", if (adminStatus.startsWith("DENIED")) "Activate Device Administrator" else null),
             AccessRow("camera", "Camera permission", "android.permission.CAMERA", "Optional encrypted front-camera evidence after authentication events", cameraStatus, "Only requested after you enable front-camera evidence. The CFA torch uses Android's torch API and does not need CAMERA permission.", if (!frontCamera || cameraGranted) null else if (cameraEvidenceEnabled) "Grant camera permission" else "Open photo-evidence settings"),
             AccessRow("camera_privacy", "Device-wide camera privacy toggle", "Android SensorPrivacyManager camera toggle", "System privacy control that can block all camera access", if (cameraToggleSupported) "NOT VERIFIABLE — Android reports the toggle exists but does not expose its current state to ordinary apps" else "UNAVAILABLE — no public camera privacy toggle reported", "If a capture is blocked despite CAMERA permission being granted, check Quick Settings → Camera access. Android can provide a blank camera feed when the device-wide toggle is OFF.", if (cameraToggleSupported) "Open Android privacy settings" else null),
-            AccessRow("location", "Location permission", "android.permission.ACCESS_COARSE_LOCATION / ACCESS_FINE_LOCATION", "Optional owner-requested one-shot evidence location", locationStatus, "No background location or tracking. The app requests a single bounded location fix only after you explicitly ask for it.", when { !locationGranted -> "Grant one-shot location access"; locationServicesEnabled == false -> "Open Location settings"; else -> null }),
-            AccessRow("oem_background", "Manufacturer background restrictions", "OEM App launch / battery manager setting", "Background monitor reliability on OEM firmware", "NOT VERIFIABLE — Android exposes no universal API for vendor auto-start controls", AndroidDeviceCompatibility.backgroundSettingsGuide(Build.MANUFACTURER, Build.BRAND), "Open manufacturer settings guidance"),
-            AccessRow("bluetooth", "Nearby devices / Bluetooth Connect", "android.permission.BLUETOOTH_CONNECT", "Optional trusted Bluetooth separation alert", bluetoothStatus, "Android 12+ requires Connect at runtime when you select a paired accessory. No Bluetooth Scan or location permission is requested.", if (!bluetoothSupported || bluetoothGranted) null else if (a2Enabled) "Grant Bluetooth Connect" else "Open Bluetooth feature settings"),
+            AccessRow("location", "Location permission", "android.permission.ACCESS_COARSE_LOCATION / ACCESS_FINE_LOCATION", "Optional owner-requested one-shot evidence location", locationStatus, "No background location or tracking. The app requests a single bounded location fix only after you explicitly ask for it.", when { locationServicesEnabled == false -> "Open Location settings"; !locationGranted -> "Grant one-shot location access"; else -> null }),
+            AccessRow("oem_background", "Manufacturer background restrictions", "OEM App launch / battery manager setting", "Background monitor reliability on OEM firmware", "NOT VERIFIABLE — Android exposes no universal API for vendor auto-start controls", AndroidDeviceCompatibility.backgroundSettingsGuide(Build.MANUFACTURER, Build.BRAND), "Open manufacturer background settings"),
+            AccessRow("bluetooth", "Nearby devices / Bluetooth Connect", "android.permission.BLUETOOTH_CONNECT", "Optional trusted Bluetooth separation alert", bluetoothStatus, "Android 12+ requires Connect at runtime when you select a paired accessory. No Bluetooth Scan or location permission is requested.", when { !bluetoothSupported -> null; a2Enabled && bluetoothGranted && !bluetoothRadioEnabled -> "Open Bluetooth settings"; bluetoothGranted -> null; a2Enabled -> "Grant Bluetooth Connect"; else -> "Open Bluetooth feature settings" }),
             AccessRow("battery", "Battery optimization exemption", "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "Optional background reliability recommendation", batteryStatus, "This is optional and may increase battery use. It cannot override Force stop or manufacturer-specific power controls.", if (Build.VERSION.SDK_INT < 23 || batteryExempt) null else "Review battery optimization"),
             AccessRow("install", "Install unknown apps", "android.permission.REQUEST_INSTALL_PACKAGES", "Manual owner-initiated official GitHub APK update", installStatus, "Only needed when you choose to install an update from this app. It does not install silently; Android's package installer still requires owner confirmation.", if (!installSupported || installAllowed) null else "Open install-source access"),
             AccessRow("alarm_channel", "Anti-theft alarm notification channel", "Android notification-channel setting", "Alarm and recovery notification visibility", alarmChannelStatus, "Android can block or lower notification channels independently from the app-level notification permission.", if (alarmChannelStatus.startsWith("DENIED")) "Open alarm notification channel" else null)
@@ -445,14 +445,20 @@ class MyPermissionsActivity : FragmentActivity() {
                 }
                 }
             }
-            "bluetooth" -> if (a2Enabled && Build.VERSION.SDK_INT >= 31) {
-                if (wizardPrefs.getBoolean("requested_bluetooth", false) &&
-                    !shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT)
-                ) openAppInfo() else {
-                    wizardPrefs.edit().putBoolean("requested_bluetooth", true).commit()
-                    bluetoothRequest.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            "bluetooth" -> {
+                val connectGranted = Build.VERSION.SDK_INT < 31 ||
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+                when {
+                    !a2Enabled -> startActivity(Intent(this, BluetoothCenterActivity::class.java))
+                    !connectGranted && wizardPrefs.getBoolean("requested_bluetooth", false) &&
+                        !shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT) -> openAppInfo()
+                    !connectGranted -> {
+                        wizardPrefs.edit().putBoolean("requested_bluetooth", true).commit()
+                        bluetoothRequest.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                    }
+                    else -> open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS), Intent(Settings.ACTION_SETTINGS))
                 }
-            } else startActivity(Intent(this, BluetoothCenterActivity::class.java))
+            }
             "battery" -> if (Build.VERSION.SDK_INT >= 23) open(
                 Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")),
                 Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
