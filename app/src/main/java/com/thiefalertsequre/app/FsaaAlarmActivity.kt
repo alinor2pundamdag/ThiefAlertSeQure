@@ -2,7 +2,10 @@ package com.thiefalertsequre.app
 
 import android.app.Activity
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import android.view.GestureDetector
@@ -10,6 +13,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.core.content.ContextCompat
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -23,6 +27,18 @@ class FsaaAlarmActivity : Activity() {
     private var authHandoffStarted = false
     private var dashboardWebView: WebView? = null
     private var keyguardDismissInFlight = false
+    private var disableReceiverRegistered = false
+    private val disablePresentationReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ACTION_DISABLE_PRESENTATION) return
+            LocalTamperHistory.record(
+                this@FsaaAlarmActivity,
+                "fsaa_presentation_disabled_live",
+                "Owner switched FSAA OFF while the alarm was active; closing the HTML presentation immediately"
+            )
+            finish()
+        }
+    }
 
     private val authGestureDetector by lazy {
         GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
@@ -70,6 +86,13 @@ class FsaaAlarmActivity : Activity() {
             finish()
             return
         }
+        ContextCompat.registerReceiver(
+            this,
+            disablePresentationReceiver,
+            IntentFilter(ACTION_DISABLE_PRESENTATION),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        disableReceiverRegistered = true
         applyAlarmPresentationWindow()
         val webView = WebView(this).apply {
             settings.javaScriptEnabled = false
@@ -309,6 +332,10 @@ class FsaaAlarmActivity : Activity() {
     private fun isAlarmActive(): Boolean =
         ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED
 
+    companion object {
+        const val ACTION_DISABLE_PRESENTATION = "com.thiefalertsequre.action.DISABLE_FSAA_PRESENTATION"
+    }
+
     @Deprecated("Back cannot dismiss an active anti-theft alarm presentation")
     override fun onBackPressed() {
         if (!isAlarmActive()) super.onBackPressed()
@@ -319,6 +346,10 @@ class FsaaAlarmActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (disableReceiverRegistered) {
+            runCatching { unregisterReceiver(disablePresentationReceiver) }
+            disableReceiverRegistered = false
+        }
         dashboardWebView?.apply {
             stopLoading()
             webViewClient = WebViewClient()
