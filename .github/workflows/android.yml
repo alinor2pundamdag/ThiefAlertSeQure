@@ -330,9 +330,11 @@ jobs:
           main_path, packaged_path, metadata_path, expected_code, expected_name = sys.argv[1:]
           android = "{http://schemas.android.com/apk/res/android}"
 
+          manifest_roots = []
           for path in (main_path, packaged_path):
               if os.path.isfile(path):
                   root = ET.parse(path).getroot()
+                  manifest_roots.append((path, root))
                   print(
                       f"Manifest {path}: "
                       f"{root.get(android + 'versionName')} "
@@ -340,6 +342,42 @@ jobs:
                   )
               else:
                   print(f"Manifest not emitted at optional diagnostic path: {path}")
+
+          assert manifest_roots, "No merged or packaged Android manifest was emitted"
+          app_ns = "{http://schemas.android.com/apk/res/android}"
+          for path, root in manifest_roots:
+              activities = root.findall("./application/activity")
+              fsaa = next(
+                  (item for item in activities
+                   if item.get(app_ns + "name", "").endswith(".FsaaAlarmActivity")),
+                  None,
+              )
+              assert fsaa is not None, f"{path}: FsaaAlarmActivity missing from merged manifest"
+              assert fsaa.get(app_ns + "showWhenLocked") == "true", (
+                  f"{path}: FSAA Activity must declare android:showWhenLocked=true"
+              )
+              assert fsaa.get(app_ns + "turnScreenOn") == "true", (
+                  f"{path}: FSAA Activity must declare android:turnScreenOn=true"
+              )
+              permissions = {
+                  item.get(app_ns + "name")
+                  for item in root.findall("uses-permission")
+              }
+              assert "android.permission.USE_FULL_SCREEN_INTENT" in permissions, (
+                  f"{path}: USE_FULL_SCREEN_INTENT missing from merged manifest"
+              )
+              assert "android.permission.ACCESS_NOTIFICATION_POLICY" not in permissions, (
+                  f"{path}: unrelated DND policy access must not be requested"
+              )
+              services = root.findall("./application/service")
+              assert not any(
+                  "NotificationListenerService" in item.get(app_ns + "name", "")
+                  for item in services
+              ), f"{path}: app must not register a notification listener for FSAA"
+              print(
+                  f"PASS: {path} contains FSAA showWhenLocked/turnScreenOn and "
+                  "USE_FULL_SCREEN_INTENT without unrelated DND access or notification listener."
+              )
 
           with open(metadata_path, encoding="utf-8") as source:
               metadata = json.load(source)
