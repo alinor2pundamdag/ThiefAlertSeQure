@@ -50,12 +50,16 @@ checks = {
         and "debugUnitTestRuntimeClasspath" in android and "debugAndroidTestRuntimeClasspath" in android
         and "osv-runtime-vulnerabilities.json" in android and "osv-all-configurations.json" in android
         and "runtime-dependency-sbom.cdx.json" in android and "dependency-licenses.json" in android
+        and "--verification-metadata gradle/verification-metadata.xml" in android
+        and ":app:assembleDebug :app:assembleRelease" in android
     ),
     "release preflight locks resolved transitive dependencies and runs OSV/SBOM": (
         "--write-locks" in release and "--write-verification-metadata sha256" in release and "osv-scanner" in release
         and "debugUnitTestRuntimeClasspath" in release and "debugAndroidTestRuntimeClasspath" in release
         and "osv-runtime-vulnerabilities.json" in release and "osv-all-configurations.json" in release
         and "runtime-dependency-sbom.cdx.json" in release and "dependency-licenses.json" in release
+        and "--verification-metadata gradle/verification-metadata.xml" in release
+        and ":app:assembleDebug :app:assembleRelease" in release
     ),
     "Android CI does not invoke emulator or instrumentation tasks": not any(
         task in android for task in forbidden_instrumentation_tasks
