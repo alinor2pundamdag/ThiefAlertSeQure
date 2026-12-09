@@ -119,8 +119,8 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
-      - name: Verify instrumentation is disabled
-        run: python3 scripts/verify_no_instrumentation.py
+      - name: Verify GitHub Android emulator execution remains disabled
+        run: python3 scripts/verify_no_emulator_workflow.py
 
       - name: Verify optional ranging permission boundary
         run: python3 scripts/verify_ranging_privacy.py
