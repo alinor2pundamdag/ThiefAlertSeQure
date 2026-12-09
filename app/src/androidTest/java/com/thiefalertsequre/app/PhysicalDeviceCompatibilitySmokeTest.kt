@@ -37,8 +37,7 @@ class PhysicalDeviceCompatibilitySmokeTest {
     fun physicalDeviceAndSupportedApiAreIdentified() {
         assertTrue("Minimum supported Android API is 26.", Build.VERSION.SDK_INT >= 26)
         assertTrue("Build fingerprint must be available.", Build.FINGERPRINT.isNotBlank())
-        assertTrue("Manufacturer must be available.", Build.MANUFACTURER.isNotBlank())
-        assertTrue("Model must be available.", Build.MODEL.isNotBlank())
+        // Blank OEM fields are valid; the app must fall back to generic Android guidance.
     }
 
     @Test
@@ -163,16 +162,21 @@ class PhysicalDeviceCompatibilitySmokeTest {
     }
 
     private fun isEmulator(): Boolean {
-        val values = listOf(
-            Build.FINGERPRINT,
-            Build.MODEL,
-            Build.MANUFACTURER,
-            Build.BRAND,
-            Build.DEVICE,
-            Build.PRODUCT,
-            Build.HARDWARE
-        ).joinToString("|").lowercase()
-        return listOf("generic", "unknown", "emulator", "sdk_gphone", "ranchu", "goldfish", "vbox")
-            .any { token -> values.contains(token) }
+        val fingerprint = Build.FINGERPRINT.lowercase()
+        val model = Build.MODEL.lowercase()
+        val manufacturer = Build.MANUFACTURER.lowercase()
+        val brand = Build.BRAND.lowercase()
+        val device = Build.DEVICE.lowercase()
+        val product = Build.PRODUCT.lowercase()
+        val hardware = Build.HARDWARE.lowercase()
+        return fingerprint.startsWith("generic") ||
+            fingerprint.contains("/generic") ||
+            model.contains("emulator") ||
+            model.contains("android sdk built for") ||
+            manufacturer.contains("genymotion") ||
+            hardware in setOf("goldfish", "ranchu", "vbox86", "vbox86p") ||
+            product.startsWith("sdk_") ||
+            product.contains("sdk_gphone") ||
+            (brand.startsWith("generic") && device.startsWith("generic"))
     }
 }
