@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ensure release preflight matches CI safety gates without instrumentation compilation."""
+"""Ensure release preflight matches CI safety gates without invoking Android emulators."""
 from pathlib import Path
 import sys
 
@@ -8,7 +8,7 @@ android = (ROOT / ".github/workflows/android.yml").read_text(encoding="utf-8")
 release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
 
 required = [
-    "verify_no_instrumentation.py",
+    "verify_no_emulator_workflow.py",
     "verify_ranging_privacy.py",
     "verify_evidence_privacy.py",
     "verify_local_history_storage.py",
@@ -35,14 +35,14 @@ forbidden_instrumentation_tasks = (
     "instrumentationTestBuild",
 )
 checks = {
-    "Android CI keeps instrumentation compilation and execution disabled": not any(
+    "Android CI does not invoke emulator or instrumentation tasks": not any(
         task in android for task in forbidden_instrumentation_tasks
     ),
-    "release preflight keeps instrumentation compilation and execution disabled": not any(
+    "release preflight does not invoke emulator or instrumentation tasks": not any(
         task in release for task in forbidden_instrumentation_tasks
     ),
-    "Android CI invokes the instrumentation-disabled guard": "scripts/verify_no_instrumentation.py" in android,
-    "release preflight invokes the instrumentation-disabled guard": "scripts/verify_no_instrumentation.py" in release,
+    "Android CI invokes the no-emulator guard": "scripts/verify_no_emulator_workflow.py" in android,
+    "release preflight invokes the no-emulator guard": "scripts/verify_no_emulator_workflow.py" in release,
     "Android CI runs every required non-physical safety contract": not missing_android,
     "signed-release preflight runs every required non-physical safety contract": not missing_release,
 }
@@ -54,4 +54,4 @@ if missing_release:
     print("Missing from signed-release preflight: " + ", ".join(missing_release))
 if not all(checks.values()):
     sys.exit("Release preflight parity contract failed.")
-print(f"Verified {len(required)} shared safety and integration checks; instrumentation compilation/execution is prohibited in both workflows.")
+print(f"Verified {len(required)} shared safety and integration checks; neither workflow invokes an emulator or instrumentation task. Physical-device instrumentation support remains in Gradle.")
