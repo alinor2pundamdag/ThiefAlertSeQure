@@ -230,6 +230,24 @@ class AlarmService : Service() {
                 }
             }
         } else {
+            // Close an already-visible FSAA Activity immediately when the owner
+            // switches the presentation OFF during an active alarm. The broadcast
+            // is package-scoped and received only by this app's non-exported Activity.
+            runCatching {
+                sendBroadcast(
+                    Intent(FsaaAlarmActivity.ACTION_DISABLE_PRESENTATION)
+                        .setPackage(packageName)
+                )
+                LocalTamperHistory.record(
+                    this, "fsaa_presentation_disable_dispatched",
+                    "Owner disabled FSAA during an active alarm; close signal sent to any visible FSAA Activity"
+                )
+            }.onFailure {
+                LocalTamperHistory.record(
+                    this, "fsaa_presentation_disable_dispatch_failed",
+                    it.javaClass.simpleName + ": " + it.message
+                )
+            }
             // Keep the one persistent FGS notification; do not create or cancel
             // a separate FSAA notification when the owner turns presentation OFF.
             if (foregroundNotificationStarted) {
