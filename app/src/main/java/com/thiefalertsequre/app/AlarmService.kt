@@ -36,6 +36,7 @@ class AlarmService : Service() {
     private var thermalFlashSuppressed = false
     private var thermalFlashController: ThermalFlashController? = null
     private var fsaaIntentPublishedForAlarmAt = 0L
+    private var foregroundNotificationStarted = false
     private var activeAlarmWakeLock: PowerManager.WakeLock? = null
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
         val label = when (change) {
@@ -116,7 +117,10 @@ class AlarmService : Service() {
         try {
             // Promote immediately before locking the device; lockNow() may
             // turn the display off and must not delay the FGS startup deadline.
-            startForeground(NOTIFICATION_ID, notification())
+            if (!foregroundNotificationStarted) {
+                startForeground(NOTIFICATION_ID, notification())
+                foregroundNotificationStarted = true
+            }
             if (hasAnyEnabledAlarmOutput()) acquireActiveAlarmWakeLock() else releaseActiveAlarmWakeLock()
             BatchThreeUiBridge.refresh(this)
             AlarmRecoveryCoordinator.onServiceStarted(this)
@@ -194,12 +198,13 @@ class AlarmService : Service() {
 
         if (AlarmPresentationSettings.isFsaaEnabled(this)) {
             if (fsaaIntentPublishedForAlarmAt != state.changedAtEpochMs) {
-                // Post a distinct full-screen notification immediately after the
-                // optional Keyguard lock request. Android may decline the launch;
-                // that must never delay or suppress the other alarm outputs.
+                // Upgrade the existing foreground-service notification in place.
+                // A second notification creates a duplicate lock-screen alert and
+                // remains visible when Android denies Full-Screen Intent access.
+                // Keeping one stable ID preserves the FGS while allowing Android
+                // to evaluate the FSAA PendingIntent after the optional device lock.
                 runCatching {
-                    getSystemService(NotificationManager::class.java)
-                        .notify(FSAA_NOTIFICATION_ID, notification(launchFsaa = true))
+                    startForeground(NOTIFICATION_ID, notification(launchFsaa = true))
                     fsaaIntentPublishedForAlarmAt = state.changedAtEpochMs
                     LocalTamperHistory.record(
                         this, "fsaa_full_screen_notification_published",
@@ -213,7 +218,11 @@ class AlarmService : Service() {
                 }
             }
         } else {
-            getSystemService(NotificationManager::class.java).cancel(FSAA_NOTIFICATION_ID)
+            // Keep the one persistent FGS notification; do not create or cancel
+            // a separate FSAA notification when the owner turns presentation OFF.
+            if (foregroundNotificationStarted) {
+                runCatching { startForeground(NOTIFICATION_ID, notification()) }
+            }
             fsaaIntentPublishedForAlarmAt = 0L
         }
         syncPrimaryAlarm()
@@ -672,14 +681,6 @@ class AlarmService : Service() {
     private fun stopAlarm() {
         volumeHandler.removeCallbacks(volumeEnforcement)
         releaseActiveAlarmWakeLock()
-        runCatching {
-            getSystemService(NotificationManager::class.java).cancel(FSAA_NOTIFICATION_ID)
-        }.onFailure {
-            LocalTamperHistory.record(
-                this, "fsaa_notification_cancel_failed",
-                it.javaClass.simpleName + ": " + it.message
-            )
-        }
         stopSecondaryAlarm()
         flashController?.stop()
         flashController = null
@@ -764,7 +765,6 @@ class AlarmService : Service() {
         }
 
         private const val NOTIFICATION_ID = 42
-        private const val FSAA_NOTIFICATION_ID = 43
         const val CHANNEL_ID = "anti_theft_alarm"
         const val ACTION_START = "com.thiefalertsequre.START"
         const val ACTION_STOP_IF_AUTHENTICATED = "com.thiefalertsequre.STOP_AUTH"
