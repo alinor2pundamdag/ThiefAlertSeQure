@@ -348,10 +348,15 @@ class MyPermissionsActivity : FragmentActivity() {
             exact -> "GRANTED"
             else -> "DENIED — alarm deadline may use delayed fallback"
         }
+        val notificationPermissionGranted = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        val appNotificationsEnabled = runCatching {
+            NotificationManagerCompat.from(this).areNotificationsEnabled()
+        }.getOrDefault(false)
         val notificationStatus = when {
-            notifications -> "GRANTED"
-            Build.VERSION.SDK_INT >= 33 -> runtimeDeniedStatus(Manifest.permission.POST_NOTIFICATIONS, "notifications")
-            else -> "DENIED — app notifications disabled in Android settings"
+            !notificationPermissionGranted -> runtimeDeniedStatus(Manifest.permission.POST_NOTIFICATIONS, "notifications")
+            !appNotificationsEnabled -> "DENIED — app notifications disabled in Android settings"
+            else -> "GRANTED"
         }
         val batteryStatus = when {
             Build.VERSION.SDK_INT < 23 -> "UNAVAILABLE — not applicable"
