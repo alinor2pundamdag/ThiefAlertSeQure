@@ -17,6 +17,8 @@ protection_engine = (APP / "ProtectionEngine.kt").read_text(encoding="utf-8")
 settings = (APP / "SettingsActivity.kt").read_text(encoding="utf-8")
 fsaa = (APP / "FsaaAlarmActivity.kt").read_text(encoding="utf-8")
 owner_auth = (APP / "OwnerAuthenticationCoordinator.kt").read_text(encoding="utf-8")
+camera_capture = (APP / "CameraEvidenceCapture.kt").read_text(encoding="utf-8")
+evidence_vault = (APP / "LocalEvidenceVault.kt").read_text(encoding="utf-8")
 
 checks = {
     "monitor notification derives its state from the authoritative persisted store":
@@ -87,6 +89,8 @@ checks = {
         and "loadDataWithBaseURL(" in fsaa
         and "FLAG_KEEP_SCREEN_ON" in fsaa
         and "FLAG_FULLSCREEN" in fsaa
+        and "brightness.screenBrightness = 1.0f" in fsaa
+        and 'assets.open("fsaa_alarm_dashboard.html")' in fsaa
         and "FSAA_NOTIFICATION_ID" in alarm,
     "successful owner authentication dispatches an explicit authenticated alarm-stop command":
         "AlarmService.stopAfterAuthenticatedDisarm(appContext)" in owner_auth
@@ -97,6 +101,16 @@ checks = {
         and "toneController?.stop()" in alarm.split("private fun stopAlarm()", 1)[1].split("override fun onDestroy", 1)[0]
         and "vibrator?.cancel()" in alarm.split("private fun stopAlarm()", 1)[1].split("override fun onDestroy", 1)[0]
         and "flashController?.stop()" in alarm.split("private fun stopAlarm()", 1)[1].split("override fun onDestroy", 1)[0],
+    "failed native-auth camera evidence remains queued until encrypted photo commit":
+        "onResult = { saved ->" in camera_capture
+        and "if (saved)" in camera_capture
+        and "camera_evidence_pending_failure_retained" in camera_capture
+        and "if (!saved) queueFailedAuthenticationCapture" in camera_capture
+        and camera_capture.index("if (saved)") < camera_capture.index("remove(KEY_PENDING_FAILURE_SOURCE)", camera_capture.index("if (saved)")),
+    "encrypted evidence metadata queue does not silently discard rejected writes":
+        "ThreadPoolExecutor.AbortPolicy()" in evidence_vault
+        and "droppedAsyncWriteCount()" in evidence_vault
+        and "Encrypted evidence metadata queue is full" in evidence_vault,
 }
 failed = [name for name, passed in checks.items() if not passed]
 for name, passed in checks.items():
