@@ -42,6 +42,28 @@ def parse_lockfile(path: Path):
         raise ValueError(f"No dependency coordinates found in {path}")
     return records
 
+def merge_verification_metadata(records, metadata_path):
+    by_coordinate = {record["coordinate"]: record for record in records}
+    root = ET.parse(metadata_path).getroot()
+    for component in root.findall(".//{*}component"):
+        group = (component.attrib.get("group") or "").strip()
+        artifact = (component.attrib.get("name") or "").strip()
+        version = (component.attrib.get("version") or "").strip()
+        if not group or not artifact or not version:
+            continue
+        coordinate = f"{group}:{artifact}:{version}"
+        if coordinate not in by_coordinate:
+            record = {
+                "coordinate": coordinate,
+                "group": group,
+                "artifact": artifact,
+                "version": version,
+                "configurations": ["verification-metadata-only"],
+            }
+            records.append(record)
+            by_coordinate[coordinate] = record
+    return records
+
 def fetch_pom_document(group, artifact, version):
     group_path = group.replace(".", "/")
     relative = f"{group_path}/{artifact}/{version}/{artifact}-{version}.pom"
@@ -124,14 +146,18 @@ def fetch_pom(record):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--lockfile", required=True)
+    parser.add_argument("--verification-metadata", required=True)
     parser.add_argument("--json-out", required=True)
     parser.add_argument("--csv-out", required=True)
     parser.add_argument("--runtime-lockfile", required=True)
     args = parser.parse_args()
 
     lock_path = Path(args.lockfile)
-    records = parse_lockfile(lock_path)
-    runtime = [r for r in records if RUNTIME_CONFIGS.intersection(r["configurations"])]
+    lock_records = parse_lockfile(lock_path)
+    records = merge_verification_metadata(
+        lock_records.copy(), Path(args.verification_metadata)
+    )
+    runtime = [r for r in lock_records if RUNTIME_CONFIGS.intersection(r["configurations"])]
     if not runtime:
         raise SystemExit("No debug/release runtime dependencies found in Gradle lockfile")
 
@@ -160,7 +186,9 @@ def main():
     ]
     summary = {
         "schema": "thiefalertsequre-dependency-license-audit-v1",
-        "total_locked_coordinates": len(records),
+        "total_dependency_coordinates": len(records),
+        "gradle_lockfile_coordinates": len(lock_records),
+        "verification_metadata_only_coordinates": len(records) - len(lock_records),
         "runtime_locked_coordinates": len(runtime),
         "runtime_configurations": sorted(RUNTIME_CONFIGS),
         "license_metadata_available": sum(
