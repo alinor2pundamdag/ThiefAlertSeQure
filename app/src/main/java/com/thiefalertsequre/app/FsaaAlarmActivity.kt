@@ -180,11 +180,44 @@ class FsaaAlarmActivity : Activity() {
             handoffToOwnerAuthentication()
             return
         }
+        if (!keyguard.isDeviceSecure) {
+            LocalTamperHistory.record(
+                this, "fsaa_keyguard_dismissal_blocked_no_secure_credential",
+                "A swipe-only Keyguard is not accepted as owner authentication; configure a device PIN, pattern, or password first"
+            )
+            android.widget.Toast.makeText(
+                this,
+                "Set a secure device PIN, pattern, or password in Android settings before disarming.",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            return
+        }
         keyguardDismissInFlight = true
         keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
             override fun onDismissSucceeded() {
                 keyguardDismissInFlight = false
-                handoffToOwnerAuthentication()
+                if (!isAlarmActive()) {
+                    finish()
+                    return
+                }
+                val proof = OwnerAuthenticationProof.fromKeyguardDismissSuccess(this@FsaaAlarmActivity)
+                val disarmedState = OwnerAuthenticationCoordinator.complete(this@FsaaAlarmActivity, proof)
+                if (disarmedState == null) {
+                    authHandoffStarted = false
+                    LocalTamperHistory.record(
+                        this@FsaaAlarmActivity,
+                        "fsaa_keyguard_dismissal_proof_rejected",
+                        "Android dismissed Keyguard, but the fresh native-authentication proof was not accepted; alarm remains active"
+                    )
+                    return
+                }
+                authHandoffStarted = true
+                startActivity(
+                    Intent(this@FsaaAlarmActivity, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                )
+                finish()
             }
 
             override fun onDismissCancelled() {
