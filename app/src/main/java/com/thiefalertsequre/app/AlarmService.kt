@@ -227,7 +227,9 @@ class AlarmService : Service() {
                         this, "fsaa_full_screen_notification_published",
                         "Full-screen alarm notification posted immediately at alarm activation"
                     )
-                    scheduleFsaaLaunchWatchdog(state.changedAtEpochMs)
+                    if (isFsaaNotificationEligible()) {
+                        scheduleFsaaLaunchWatchdog(state.changedAtEpochMs)
+                    }
                 }.onFailure {
                     getSharedPreferences(FsaaAlarmActivity.DIAGNOSTICS_PREFS, MODE_PRIVATE).edit()
                         .putLong(FsaaAlarmActivity.KEY_LAST_NOTIFICATION_FAILED_ALARM_AT, state.changedAtEpochMs)
@@ -273,6 +275,21 @@ class AlarmService : Service() {
             this, "fsaa_alarm_outputs_started",
             "All owner-enabled FSAA, primary/secondary audio, CFA flash, and haptic outputs were synchronized immediately; disabled outputs remained off"
         )
+    }
+
+    private fun isFsaaNotificationEligible(): Boolean {
+        if (!AlarmPresentationSettings.isFsaaEnabled(this)) return false
+        val manager = getSystemService(NotificationManager::class.java)
+        val fullScreenAccess = Build.VERSION.SDK_INT < 34 ||
+            runCatching { manager.canUseFullScreenIntent() }.getOrDefault(false)
+        val channelImportance = runCatching {
+            manager.getNotificationChannel(channelId)?.importance
+        }.getOrNull()
+        val appNotificationsEnabled = androidx.core.app.NotificationManagerCompat
+            .from(this).areNotificationsEnabled()
+        return fullScreenAccess && appNotificationsEnabled &&
+            channelImportance != null &&
+            channelImportance >= NotificationManager.IMPORTANCE_HIGH
     }
 
     /**
@@ -701,8 +718,10 @@ class AlarmService : Service() {
             NotificationManager.IMPORTANCE_HIGH
         }
         val fsaaEnabled = AlarmPresentationSettings.isFsaaEnabled(this)
+        val appNotificationsEnabled = androidx.core.app.NotificationManagerCompat
+            .from(this).areNotificationsEnabled()
         val fullScreenIntentEligible = launchFsaa && fsaaEnabled &&
-            fullScreenAccessGranted &&
+            fullScreenAccessGranted && appNotificationsEnabled &&
             (Build.VERSION.SDK_INT < 26 ||
                 (alarmChannelImportance != null && alarmChannelImportance >= NotificationManager.IMPORTANCE_HIGH))
         if (launchFsaa) {
@@ -711,6 +730,7 @@ class AlarmService : Service() {
                 "fsaa_full_screen_intent_preflight",
                 "FSAA enabled=" + fsaaEnabled + "; Android API=" + Build.VERSION.SDK_INT +
                     "; full-screen access=" + fullScreenAccessGranted +
+                    "; app notifications enabled=" + appNotificationsEnabled +
                     "; alarm channel importance=" + (alarmChannelImportance?.toString() ?: "unknown") +
                     "; FSI eligible=" + fullScreenIntentEligible
             )
