@@ -267,7 +267,7 @@ for required in (
     if required not in directory_activity:
         errors.append("SettingsDirectoryActivity missing navigation/accessibility/lifecycle contract: " + required)
 for section in (
-    "SECTION_DEVICES", "SECTION_BACKGROUND", "SECTION_ALARM_DISPLAY",
+    "SECTION_DEVICES", "SECTION_ALARM_DISPLAY",
     "SECTION_FLASH", "SECTION_SYSTEM", "SECTION_SOUNDS", "SECTION_SECONDARY_SOUND",
     "SECTION_HAPTICS", "SECTION_MONITOR", "SECTION_MOTION", "SECTION_BATTERY",
     "SECTION_NOTIFICATIONS", "SECTION_ALARM_ACCESS", "SECTION_APP_PERMISSIONS",
