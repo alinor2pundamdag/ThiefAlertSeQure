@@ -452,7 +452,6 @@ jobs:
           path: |
             ${{ runner.temp }}/dependency-audit/*.txt
             ${{ runner.temp }}/dependency-audit/*.json
-            ${{ runner.temp }}/dependency-audit/osv-scanner
             ${{ runner.temp }}/dependency-audit/gradle.lockfile
             app/gradle.lockfile
             gradle/verification-metadata.xml
