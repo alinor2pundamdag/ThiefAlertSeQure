@@ -5,6 +5,7 @@ import android.app.AlarmManager
 import android.app.NotificationManager
 import android.app.KeyguardManager
 import android.app.admin.DevicePolicyManager
+import android.location.LocationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
@@ -42,6 +43,14 @@ internal object PermissionChangeMonitor {
             context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         current["camera_permission"] =
             context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        current["location_coarse_permission"] =
+            context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        current["location_fine_permission"] =
+            context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (Build.VERSION.SDK_INT >= 28) {
+            current["location_services_enabled"] =
+                runCatching { context.getSystemService(LocationManager::class.java).isLocationEnabled }.getOrDefault(false)
+        }
         current["secure_device_lock"] =
             runCatching { context.getSystemService(KeyguardManager::class.java).isDeviceSecure }.getOrDefault(false)
         current["device_admin"] =
