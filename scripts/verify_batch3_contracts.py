@@ -19,6 +19,8 @@ fsaa = (APP / "FsaaAlarmActivity.kt").read_text(encoding="utf-8")
 owner_auth = (APP / "OwnerAuthenticationCoordinator.kt").read_text(encoding="utf-8")
 camera_capture = (APP / "CameraEvidenceCapture.kt").read_text(encoding="utf-8")
 evidence_vault = (APP / "LocalEvidenceVault.kt").read_text(encoding="utf-8")
+sound_store = (APP / "AlarmSoundStore.kt").read_text(encoding="utf-8")
+settings_activity = (APP / "SettingsActivity.kt").read_text(encoding="utf-8")
 
 checks = {
     "monitor notification derives its state from the authoritative persisted store":
@@ -111,6 +113,23 @@ checks = {
         "ThreadPoolExecutor.AbortPolicy()" in evidence_vault
         and "droppedAsyncWriteCount()" in evidence_vault
         and "Encrypted evidence metadata queue is full" in evidence_vault,
+    "primary alarm sound has one owner-controlled ON/OFF setting":
+        "KEY_PRIMARY_ENABLED" in sound_store
+        and "fun isAlarmSoundEnabled(context: Context)" in sound_store
+        and "fun setAlarmSoundEnabled(context: Context, enabled: Boolean)" in sound_store
+        and settings_activity.count("Main alarm sound: ${if (primarySoundEnabled) \"ON\" else \"OFF\"}") == 1
+        and "syncPrimaryAlarm()" in alarm
+        and "if (!AlarmSoundStore.isAlarmSoundEnabled(this)" in alarm,
+    "alarm audio volume enforcement respects independent sound toggles":
+        "hasAnyAlarmAudioEnabled()" in alarm
+        and "syncVolumeEnforcement()" in alarm
+        and "restoreAlarmVolumeIfNeeded()" in alarm
+        and "AlarmSoundStore.isSecondaryAlarmEnabled(this)" in alarm,
+    "CPU wake lock is held only while an owner-enabled alarm output is active":
+        "PowerManager.PARTIAL_WAKE_LOCK" in alarm
+        and "hasAnyEnabledAlarmOutput()" in alarm
+        and "acquireActiveAlarmWakeLock()" in alarm
+        and "releaseActiveAlarmWakeLock()" in alarm,
 }
 failed = [name for name, passed in checks.items() if not passed]
 for name, passed in checks.items():
