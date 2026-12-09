@@ -16,6 +16,8 @@ def lock_map(path):
         if not line or line.startswith("#") or "=" not in line:
             continue
         coordinate, config_text = line.split("=", 1)
+        if coordinate == "empty":
+            continue
         mapping[coordinate] = set(filter(None, config_text.split(",")))
     return mapping
 
