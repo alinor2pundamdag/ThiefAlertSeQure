@@ -14,7 +14,20 @@ object AlarmSoundStore {
     const val ALERT = "alert"
     private const val PREFS = "user_alarm_sounds_v1"
     private const val KEY_BUILT_IN_PRESET = "built_in_alarm_preset"
+    private const val KEY_PRIMARY_ENABLED = "primary_alarm_enabled"
     private const val KEY_SECONDARY_ENABLED = "secondary_alarm_enabled"
+
+    /** Primary alarm audio is ON by default to preserve the existing alarm behavior. */
+    fun isAlarmSoundEnabled(context: Context): Boolean =
+        SafePreferences.boolean(
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE),
+            KEY_PRIMARY_ENABLED,
+            true
+        )
+
+    fun setAlarmSoundEnabled(context: Context, enabled: Boolean): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_PRIMARY_ENABLED, enabled).commit()
 
     fun isSecondaryAlarmEnabled(context: Context): Boolean =
         SafePreferences.boolean(
