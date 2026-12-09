@@ -99,16 +99,45 @@ jobs:
       - name: Verify release preflight parity
         run: python3 scripts/verify_release_preflight_parity.py
 
-      - name: Resolve debug and release runtime dependency graphs
+      - name: Resolve, lock, and vulnerability-scan runtime dependencies
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/dependency-audit"
-          ./gradlew :app:dependencies --configuration debugRuntimeClasspath --no-daemon --console=plain > "$RUNNER_TEMP/dependency-audit/debug-runtime.txt"
-          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon --console=plain > "$RUNNER_TEMP/dependency-audit/release-runtime.txt"
-          test -s "$RUNNER_TEMP/dependency-audit/debug-runtime.txt"
-          test -s "$RUNNER_TEMP/dependency-audit/release-runtime.txt"
-          echo "Resolved debug and release runtime dependency graphs."
+          AUDIT_DIR="$RUNNER_TEMP/dependency-audit"
+          mkdir -p "$AUDIT_DIR"
+          ./gradlew :app:dependencies --configuration debugRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/debug-runtime.txt"
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/release-runtime.txt"
+          test -s "$AUDIT_DIR/debug-runtime.txt"
+          test -s "$AUDIT_DIR/release-runtime.txt"
+          test -s app/gradle.lockfile
+          cp app/gradle.lockfile "$AUDIT_DIR/gradle.lockfile"
+
+          OSV_VERSION="v2.7.1"
+          OSV_SHA256="fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
+          curl --fail --location --silent --show-error \
+            "https://github.com/google/osv-scanner/releases/download/${OSV_VERSION}/osv-scanner_linux_amd64" \
+            --output "$AUDIT_DIR/osv-scanner"
+          echo "${OSV_SHA256}  $AUDIT_DIR/osv-scanner" | sha256sum --check
+          chmod 0755 "$AUDIT_DIR/osv-scanner"
+          "$AUDIT_DIR/osv-scanner" --version
+
+          VULN_STATUS=0
+          "$AUDIT_DIR/osv-scanner" scan source --recursive --format json \
+            --output-file "$AUDIT_DIR/osv-vulnerabilities.json" app || VULN_STATUS=$?
+          SBOM_STATUS=0
+          "$AUDIT_DIR/osv-scanner" scan source --recursive --all-packages \
+            --format cyclonedx-1-6 --output-file "$AUDIT_DIR/dependency-sbom.cdx.json" app || SBOM_STATUS=$?
+          test -s "$AUDIT_DIR/osv-vulnerabilities.json"
+          test -s "$AUDIT_DIR/dependency-sbom.cdx.json"
+          if [[ "$VULN_STATUS" -ne 0 ]]; then
+            echo "::error::OSV-Scanner found vulnerabilities or could not complete; inspect the JSON report artifact."
+            exit "$VULN_STATUS"
+          fi
+          if [[ "$SBOM_STATUS" -ne 0 ]]; then
+            echo "::error::OSV-Scanner could not generate the CycloneDX SBOM."
+            exit "$SBOM_STATUS"
+          fi
+          echo "Resolved and locked debug/release runtime graphs; OSV vulnerability scan and CycloneDX SBOM completed."
 
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
@@ -407,6 +436,11 @@ jobs:
         if: always()
         with:
           name: android-runtime-dependency-graphs
-          path: ${{ runner.temp }}/dependency-audit/*.txt
+          path: |
+            ${{ runner.temp }}/dependency-audit/*.txt
+            ${{ runner.temp }}/dependency-audit/*.json
+            ${{ runner.temp }}/dependency-audit/osv-scanner
+            ${{ runner.temp }}/dependency-audit/gradle.lockfile
+            app/gradle.lockfile
           if-no-files-found: warn
           retention-days: 14
