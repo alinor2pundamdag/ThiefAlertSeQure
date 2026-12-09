@@ -27,7 +27,7 @@ PATTERNS = (
 TEXT_SUFFIXES = {
     ".kt", ".java", ".xml", ".gradle", ".kts", ".properties", ".yml",
     ".yaml", ".json", ".py", ".sh", ".html", ".md", ".pro", ".toml",
-    ".txt", ".cfg", ".ini",
+    ".txt", ".cfg", ".ini", ".env", ".pem", ".key", ".secret",
 }
 MAX_FILE_BYTES = 2 * 1024 * 1024
 
