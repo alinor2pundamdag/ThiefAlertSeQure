@@ -109,7 +109,7 @@ checks = {
         and "cancel(LEGACY_FSAA_NOTIFICATION_ID)" in alarm
         and "notify(FSAA_NOTIFICATION_ID" not in alarm
         and "setOnlyAlertOnce(!launchFsaa)" in alarm
-        and ".setSilent(launchFsaa)" in alarm
+        and ".setSilent(launchFsaa)" not in alarm
         and "fsaa_full_screen_intent_preflight" in alarm
         and alarm.index("lockDeviceIfAdminEnabled(alarmStartedAt)") < alarm.index("startAlarmOutputsImmediately()", alarm.index("lockDeviceIfAdminEnabled(alarmStartedAt)"))
         and "loadDataWithBaseURL(" in fsaa
