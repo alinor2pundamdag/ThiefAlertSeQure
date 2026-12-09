@@ -20,7 +20,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -45,16 +44,6 @@ class MainActivity : FragmentActivity() {
     private var lastBatchThreeRefreshAt = 0L
     private var dashboardBottomNavigation: LinearLayout? = null
     private var dashboardPageRenderer: ((String) -> Unit)? = null
-
-    private val notificationPermission = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        details.text = if (granted) {
-            "Notifications enabled. Alarm status can now appear in the notification shade."
-        } else {
-            "Notifications are disabled. Enable them in Android settings to make the active-alarm recovery action visible."
-        }
-    }
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -409,10 +398,14 @@ class MainActivity : FragmentActivity() {
         status.removeCallbacks(ticker)
         status.post(ticker)
 
-        if (ProtectionStore(this).read().mode != ProtectionMode.ALARM_TRIGGERED && Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (ProtectionStore(this).read().mode != ProtectionMode.ALARM_TRIGGERED &&
+            MyPermissionsActivity.shouldLaunchFirstRunWizard(this)
         ) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            MyPermissionsActivity.markFirstRunWizardLaunched(this)
+            startActivity(
+                Intent(this, MyPermissionsActivity::class.java)
+                    .putExtra(MyPermissionsActivity.EXTRA_START_WIZARD, true)
+            )
         }
     }
 
