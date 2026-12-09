@@ -115,7 +115,7 @@ case "$*" in
                 # optional emulator tuning write. Do not retry this nonessential
                 # optimization twelve times: skip only the known unavailable-service
                 # failure, while preserving real settings-write failures as CI errors.
-                local settings_write_output
+                settings_write_output=""
                 if settings_write_output=$("$REAL_ADB" "$@" 2>&1); then
                     [[ -z "$settings_write_output" ]] || printf '%s\\n' "$settings_write_output"
                     exit 0
