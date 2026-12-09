@@ -43,6 +43,14 @@ forbidden_instrumentation_tasks = (
     "android-emulator-runner",
 )
 checks = {
+    "Android CI locks resolved transitive dependencies and runs OSV/SBOM": (
+        "--write-locks" in android and "osv-scanner" in android
+        and "osv-vulnerabilities.json" in android and "cyclonedx-1-6" in android
+    ),
+    "release preflight locks resolved transitive dependencies and runs OSV/SBOM": (
+        "--write-locks" in release and "osv-scanner" in release
+        and "osv-vulnerabilities.json" in release and "cyclonedx-1-6" in release
+    ),
     "Android CI does not invoke emulator or instrumentation tasks": not any(
         task in android for task in forbidden_instrumentation_tasks
     ),
