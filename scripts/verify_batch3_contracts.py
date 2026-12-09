@@ -148,7 +148,10 @@ checks = {
         and "HONOR notification wake-screen setting" in permissions_page
         and '"oem_wake"' in permissions_page
         and "NOT VERIFIABLE — check manually in HONOR Settings" in permissions_page
-        and "CONFIGURED — Android Activity capability" in permissions_page,
+        and "DECLARED — Activity flags and runtime APIs configured; actual device wake behavior not yet verified" in permissions_page
+        and "android.permission.WAKE_LOCK" in permissions_page
+        and "wake_lock" in permissions_page
+        and '"wake_lock"' in permissions_page,
     "successful owner authentication dispatches an explicit authenticated alarm-stop command":
         "AlarmService.stopAfterAuthenticatedDisarm(appContext)" in owner_auth
         and "ACTION_STOP_IF_AUTHENTICATED" in alarm
