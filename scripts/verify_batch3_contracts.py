@@ -128,6 +128,7 @@ checks = {
         and "isNotificationPolicyAccessGranted" in permissions_page
         and "getEnabledListenerPackages" in permissions_page
         and "HONOR notification wake-screen setting" in permissions_page
+        and '"oem_wake"' in permissions_page
         and "NOT VERIFIABLE — check manually in HONOR Settings" in permissions_page
         and "CONFIGURED — Android Activity capability" in permissions_page,
     "successful owner authentication dispatches an explicit authenticated alarm-stop command":
