@@ -94,23 +94,41 @@ internal object CameraEvidenceCapture {
             return
         }
         val failureCount = SafePreferences.int(prefs, KEY_PENDING_FAILURE_COUNT, 1).coerceAtLeast(1)
-        if (!prefs.edit().remove(KEY_PENDING_FAILURE_SOURCE).remove(KEY_PENDING_FAILURE_AT)
-                .remove(KEY_PENDING_FAILURE_COUNT).commit()) {
-            recordFailure(activity.applicationContext, "camera_evidence_pending_failure_consume_failed", "Could not safely consume a queued device-credential failure capture")
-            onComplete()
-            return
-        }
-        capture(activity, "failed_" + source + "_attempts_" + failureCount, authenticationSucceeded = false, onComplete = onComplete)
+        // Keep the durable queue until an encrypted photo is actually committed.
+        // A temporary camera/lifecycle failure must not silently erase the failed
+        // native-credential event; a later visible Activity may retry within the TTL.
+        capture(
+            activity,
+            "failed_" + source + "_attempts_" + failureCount,
+            authenticationSucceeded = false,
+            onComplete = onComplete,
+            onResult = { saved ->
+                if (saved) {
+                    if (!prefs.edit().remove(KEY_PENDING_FAILURE_SOURCE).remove(KEY_PENDING_FAILURE_AT)
+                            .remove(KEY_PENDING_FAILURE_COUNT).commit()
+                    ) {
+                        recordFailure(activity.applicationContext, "camera_evidence_pending_failure_clear_failed", "Photo was saved, but the pending failure marker could not be cleared")
+                    }
+                } else {
+                    recordFailure(activity.applicationContext, "camera_evidence_pending_failure_retained", "No encrypted photo was committed; the pending native-credential failure remains queued for a later visible retry")
+                }
+            }
+        )
     }
 
     private fun capture(
         activity: Activity,
         trigger: String,
         authenticationSucceeded: Boolean,
-        onComplete: (() -> Unit)? = null
+        onComplete: (() -> Unit)? = null,
+        onResult: ((Boolean) -> Unit)? = null
     ) {
         val app = activity.applicationContext
-        if (!isEnabled(app)) { onComplete?.invoke(); return }
+        fun completeWithoutCapture() {
+            onResult?.invoke(false)
+            onComplete?.invoke()
+        }
+        if (!isEnabled(app)) { completeWithoutCapture(); return }
         val permissionGranted = ContextCompat.checkSelfPermission(
             activity, Manifest.permission.CAMERA
         ) == PackageManager.PERMISSION_GRANTED
@@ -119,7 +137,7 @@ internal object CameraEvidenceCapture {
             recordFailure(app, if (!permissionGranted) "camera_evidence_permission_missing"
                 else "camera_evidence_activity_not_visible",
                 "Front-camera evidence was skipped; authentication state was not changed")
-            onComplete?.invoke()
+            completeWithoutCapture()
             return
         }
         if (!inFlight.compareAndSet(false, true)) {
@@ -218,7 +236,10 @@ internal object CameraEvidenceCapture {
             inFlight.set(false)
             thread.quitSafely()
             resumeFlashIfAlarmStillLatched()
-            onComplete?.let { callback -> Handler(Looper.getMainLooper()).post { callback() } }
+            Handler(Looper.getMainLooper()).post {
+                onResult?.invoke(event == null)
+                onComplete?.invoke()
+            }
         }
 
         lifecycleObserver = LifecycleEventObserver { _, event ->
