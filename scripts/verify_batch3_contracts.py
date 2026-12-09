@@ -113,6 +113,8 @@ checks = {
         and "fsaa_full_screen_intent_preflight" in alarm
         and "scheduleFsaaLaunchWatchdog(state.changedAtEpochMs)" in alarm
         and "fsaa_activity_launch_not_observed" in alarm
+        and "isFsaaNotificationEligible()" in alarm
+        and "appNotificationsEnabled" in alarm
         and "if (!keyguardLocked && displayInteractive) return@postDelayed" in alarm
         and "fsaa_html_page_loaded" in fsaa
         and "fsaa_html_load_failed" in fsaa
