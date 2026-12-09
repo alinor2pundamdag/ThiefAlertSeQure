@@ -31,4 +31,12 @@ for path in disabled_paths:
     if path.exists():
         raise SystemExit(f"Remove disabled GitHub emulator path: {path.relative_to(ROOT)}")
 
-print("Verified: no GitHub Android emulator workflow or runner is configured. Physical-device tests remain available.")
+physical_test = ROOT / "app/src/androidTest/java/com/thiefalertsequre/app/PhysicalDeviceCompatibilitySmokeTest.kt"
+if not physical_test.exists():
+    raise SystemExit("Read-only physical-device smoke test source is missing.")
+physical_source = physical_test.read_text(encoding="utf-8")
+for token in ("assumeFalse(", "Build.FINGERPRINT", "sdk_gphone", "ranchu", "goldfish"):
+    if token not in physical_source:
+        raise SystemExit(f"Physical-device smoke tests must explicitly skip emulator environments: missing {token}")
+
+print("Verified: no GitHub Android emulator workflow or runner is configured. Physical-device smoke tests are read-only and explicitly skip emulator environments.")
