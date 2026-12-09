@@ -269,9 +269,9 @@ class MyPermissionsActivity : FragmentActivity() {
         val cameraToggleSupported = Build.VERSION.SDK_INT >= 31 && runCatching {
             getSystemService(SensorPrivacyManager::class.java).supportsSensorToggle(SensorPrivacyManager.Sensors.CAMERA)
         }.getOrDefault(false)
-        val locationServicesEnabled = Build.VERSION.SDK_INT < 28 || runCatching {
+        val locationServicesEnabled: Boolean? = if (Build.VERSION.SDK_INT >= 28) runCatching {
             getSystemService(LocationManager::class.java).isLocationEnabled
-        }.getOrDefault(false)
+        }.getOrNull() else null
         val locationCoarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val locationFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val locationGranted = locationCoarse || locationFine
@@ -300,7 +300,8 @@ class MyPermissionsActivity : FragmentActivity() {
         }
         val locationStatus = when {
             !locationGranted -> "NOT REQUIRED — only for an owner-requested one-shot snapshot"
-            !locationServicesEnabled -> "RESTRICTED — Android Location services are OFF"
+            locationServicesEnabled == false -> "RESTRICTED — Android Location services are OFF"
+            locationServicesEnabled == null -> "GRANTED — permission present; system Location toggle not verifiable on this Android version"
             locationFine -> "GRANTED — precise location; Location services ON"
             else -> "GRANTED — approximate location; Location services ON"
         }
@@ -355,7 +356,7 @@ class MyPermissionsActivity : FragmentActivity() {
             AccessRow("admin", "Device Administrator", "DeviceAdminReceiver policies: force-lock, watch-login", "Automatic Screen Lock and failed device-credential event detection", adminStatus, "Owner activation is required. This is not Device Owner enrollment and does not grant kiosk privileges.", if (adminStatus.startsWith("DENIED")) "Activate Device Administrator" else null),
             AccessRow("camera", "Camera permission", "android.permission.CAMERA", "Optional encrypted front-camera evidence after authentication events", cameraStatus, "Only requested after you enable front-camera evidence. The CFA torch uses Android's torch API and does not need CAMERA permission.", if (!frontCamera || cameraGranted) null else if (cameraEvidenceEnabled) "Grant camera permission" else "Open photo-evidence settings"),
             AccessRow("camera_privacy", "Device-wide camera privacy toggle", "Android SensorPrivacyManager camera toggle", "System privacy control that can block all camera access", if (cameraToggleSupported) "NOT VERIFIABLE — Android reports the toggle exists but does not expose its current state to ordinary apps" else "UNAVAILABLE — no public camera privacy toggle reported", "If a capture is blocked despite CAMERA permission being granted, check Quick Settings → Camera access. Android can provide a blank camera feed when the device-wide toggle is OFF.", if (cameraToggleSupported) "Open Android privacy settings" else null),
-            AccessRow("location", "Location permission", "android.permission.ACCESS_COARSE_LOCATION / ACCESS_FINE_LOCATION", "Optional owner-requested one-shot evidence location", locationStatus, "No background location or tracking. The app requests a single bounded location fix only after you explicitly ask for it.", if (locationGranted) null else "Grant one-shot location access"),
+            AccessRow("location", "Location permission", "android.permission.ACCESS_COARSE_LOCATION / ACCESS_FINE_LOCATION", "Optional owner-requested one-shot evidence location", locationStatus, "No background location or tracking. The app requests a single bounded location fix only after you explicitly ask for it.", when { !locationGranted -> "Grant one-shot location access"; locationServicesEnabled == false -> "Open Location settings"; else -> null }),
             AccessRow("oem_background", "Manufacturer background restrictions", "OEM App launch / battery manager setting", "Background monitor reliability on OEM firmware", "NOT VERIFIABLE — Android exposes no universal API for vendor auto-start controls", AndroidDeviceCompatibility.backgroundSettingsGuide(Build.MANUFACTURER, Build.BRAND), "Open manufacturer settings guidance"),
             AccessRow("bluetooth", "Nearby devices / Bluetooth Connect", "android.permission.BLUETOOTH_CONNECT", "Optional trusted Bluetooth separation alert", bluetoothStatus, "Android 12+ requires Connect at runtime when you select a paired accessory. No Bluetooth Scan or location permission is requested.", if (!bluetoothSupported || bluetoothGranted) null else if (a2Enabled) "Grant Bluetooth Connect" else "Open Bluetooth feature settings"),
             AccessRow("battery", "Battery optimization exemption", "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "Optional background reliability recommendation", batteryStatus, "This is optional and may increase battery use. It cannot override Force stop or manufacturer-specific power controls.", if (Build.VERSION.SDK_INT < 23 || batteryExempt) null else "Review battery optimization"),
