@@ -219,6 +219,10 @@ class MyPermissionsActivity : FragmentActivity() {
             getSystemService(KeyguardManager::class.java).isDeviceSecure
         }.getOrDefault(false)
         val cameraAvailable = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)
+        val bluetoothSupported = packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH) ||
+            packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)
+        val bluetoothGranted = Build.VERSION.SDK_INT < 31 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
         val adminRequired = autoLockEnabled || (cameraEvidenceEnabled && cameraAvailable)
         val adminActive = isDeviceAdminActive()
         val ordered = PermissionWizardPolicy.requiredSteps(
