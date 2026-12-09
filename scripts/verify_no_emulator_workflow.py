@@ -15,6 +15,16 @@ for workflow in sorted(workflow_dir.glob("*.yml")) + sorted(workflow_dir.glob("*
         "scripts/run_android_emulator_tests.sh",
         "scripts/enroll_emulator_fingerprint.py",
         "scripts/drive_emulator_fingerprint.py",
+        "connectedDebugAndroidTest",
+        "connectedReleaseAndroidTest",
+        "connectedAndroidTest",
+        "connectedCheck",
+        "managedDeviceCheck",
+        "managedDeviceGroupCheck",
+        "compileDebugAndroidTest",
+        "compileReleaseAndroidTest",
+        "assembleAndroidTest",
+        "instrumentationTestBuild",
     ):
         if token in source:
             raise SystemExit(
