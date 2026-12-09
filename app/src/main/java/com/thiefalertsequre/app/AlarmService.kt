@@ -196,6 +196,18 @@ class AlarmService : Service() {
         }
         if (hasAnyEnabledAlarmOutput()) acquireActiveAlarmWakeLock() else releaseActiveAlarmWakeLock()
 
+        // Remove the separate FSAA notification left by earlier app builds.
+        // Current builds use the single foreground notification (ID 42) for both
+        // monitoring and the optional full-screen presentation.
+        runCatching {
+            getSystemService(NotificationManager::class.java).cancel(LEGACY_FSAA_NOTIFICATION_ID)
+        }.onFailure {
+            LocalTamperHistory.record(
+                this, "fsaa_legacy_notification_cleanup_failed",
+                it.javaClass.simpleName + ": " + it.message
+            )
+        }
+
         if (AlarmPresentationSettings.isFsaaEnabled(this)) {
             if (fsaaIntentPublishedForAlarmAt != state.changedAtEpochMs) {
                 // Upgrade the existing foreground-service notification in place.
@@ -631,6 +643,7 @@ class AlarmService : Service() {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
             .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
             .setVisibility(
                 if (AlarmPresentationSettings.isFsaaEnabled(this)) {
                     NotificationCompat.VISIBILITY_SECRET
@@ -771,6 +784,9 @@ class AlarmService : Service() {
         }
 
         private const val NOTIFICATION_ID = 42
+        // Retained only to clear the duplicate FSAA notification created by
+        // pre-single-notification builds. Never post new notifications with it.
+        private const val LEGACY_FSAA_NOTIFICATION_ID = 43
         const val CHANNEL_ID = "anti_theft_alarm"
         const val ACTION_START = "com.thiefalertsequre.START"
         const val ACTION_STOP_IF_AUTHENTICATED = "com.thiefalertsequre.STOP_AUTH"
