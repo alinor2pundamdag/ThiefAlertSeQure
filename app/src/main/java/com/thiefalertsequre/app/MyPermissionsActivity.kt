@@ -122,23 +122,37 @@ class MyPermissionsActivity : FragmentActivity() {
         root.addView(space(12))
         root.addView(text("RUNTIME PERMISSIONS, SPECIAL ACCESS & PLATFORM CAPABILITIES", 11f, palette.primary, true))
         root.addView(space(8))
-        rows.forEach { row ->
-            root.addView(card(palette) {
-                addView(text(row.title, 16f, palette.text, true))
-                addView(space(4))
-                addView(text(row.status, 11f, statusColor(row.status, palette), true))
-                addView(space(5))
-                addView(text("Android permission / access: ${row.permissionName}", 11f, palette.muted))
-                addView(space(4))
-                addView(text("Feature dependency: ${row.feature}", 12f, palette.text))
-                addView(space(4))
-                addView(text(row.detail, 12f, palette.muted))
-                row.actionLabel?.let { label ->
-                    addView(space(8))
-                    addView(button(label, palette) { performAction(row.id) })
+        val accessSections = listOf(
+            "ALARM & NOTIFICATION ACCESS" to setOf("notifications", "alarm_channel", "exact", "fullscreen"),
+            "DEVICE AUTHENTICATION & LOCK" to setOf("secure_lock", "admin"),
+            "OPTIONAL EVIDENCE & CONNECTIVITY" to setOf("camera", "camera_privacy", "location", "bluetooth"),
+            "BACKGROUND & APP INSTALLATION" to setOf("battery", "oem_background", "install"),
+            "PLATFORM LIMITATIONS" to setOf("system_biometric_failures")
+        )
+        accessSections.forEach { (heading, ids) ->
+            val sectionRows = rows.filter { it.id in ids }
+            if (sectionRows.isNotEmpty()) {
+                root.addView(text(heading, 11f, palette.primary, true))
+                root.addView(space(7))
+                sectionRows.forEach { row ->
+                    root.addView(card(palette) {
+                        addView(text(row.title, 16f, palette.text, true))
+                        addView(space(4))
+                        addView(text(row.status, 11f, statusColor(row.status, palette), true))
+                        addView(space(5))
+                        addView(text("Android permission / access: ${row.permissionName}", 11f, palette.muted))
+                        addView(space(4))
+                        addView(text("Feature dependency: ${row.feature}", 12f, palette.text))
+                        addView(space(4))
+                        addView(text(row.detail, 12f, palette.muted))
+                        row.actionLabel?.let { label ->
+                            addView(space(8))
+                            addView(button(label, palette) { performAction(row.id) })
+                        }
+                    })
+                    root.addView(space(8))
                 }
-            })
-            root.addView(space(8))
+            }
         }
 
         root.addView(card(palette) {
@@ -383,6 +397,7 @@ class MyPermissionsActivity : FragmentActivity() {
 
         return listOf(
             AccessRow("notifications", "App notifications", if (Build.VERSION.SDK_INT >= 33) "android.permission.POST_NOTIFICATIONS" else "Android app notification setting", "Foreground protection status and alarm notifications", notificationStatus, "Required for visible monitor/alarm notifications. Android 13+ uses a runtime permission; earlier versions use app notification settings.", if (notifications) null else "Enable notifications"),
+            AccessRow("alarm_channel", "Anti-theft alarm notification channel", "Android notification-channel setting", "Alarm and recovery notification visibility", alarmChannelStatus, "Android can block or lower notification channels independently from the app-level notification permission. Full-screen notification eligibility also depends on channel importance.", if (alarmChannelStatus.startsWith("DENIED") || alarmChannelStatus.startsWith("RESTRICTED") || alarmChannelStatus.startsWith("UNKNOWN")) "Open alarm notification channel" else null),
             AccessRow("exact", "Alarms & reminders", "android.permission.SCHEDULE_EXACT_ALARM", "Precise charger-removal countdown and deadline recovery", exactStatus, "Android 12+ controls exact-alarm special access. If denied, the scheduler uses a fallback that can be delayed.", if (exactStatus.startsWith("DENIED")) "Open exact-alarm access" else null),
             AccessRow("fullscreen", "Full-screen intent access", "android.permission.USE_FULL_SCREEN_INTENT", "FSAA HTML lock-screen presentation", fullscreenStatus, "Android 14+ controls full-screen intent access separately. The app checks actual access and keeps alarm audio/flash independent.", if (fullscreenStatus.startsWith("DENIED")) "Open full-screen access" else null),
             AccessRow("secure_lock", "Secure device lock", "Android Keyguard credential (PIN / pattern / password)", "Native owner authentication and recovery", if (secureLock) "GRANTED" else "DENIED — configure a secure Android lock", "Android verifies the credential. ThiefAlertSeQure never reads or stores the PIN, pattern, password, or biometric template.", if (secureLock) null else "Open Android screen-lock settings"),
@@ -394,7 +409,6 @@ class MyPermissionsActivity : FragmentActivity() {
             AccessRow("bluetooth", "Nearby devices / Bluetooth Connect", "android.permission.BLUETOOTH_CONNECT", "Optional trusted Bluetooth separation alert", bluetoothStatus, "Android 12+ requires Connect at runtime when you select a paired accessory. This feature does not request Bluetooth Scan; optional location access is handled separately.", when { !bluetoothSupported -> null; a2Enabled && bluetoothGranted && !bluetoothRadioEnabled -> "Open Bluetooth settings"; bluetoothGranted -> null; a2Enabled -> "Grant Bluetooth Connect"; else -> "Open Bluetooth feature settings" }),
             AccessRow("battery", "Battery optimization exemption", "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "Optional background reliability recommendation", batteryStatus, "This is optional and may increase battery use. It cannot override Force stop or manufacturer-specific power controls.", if (Build.VERSION.SDK_INT < 23 || batteryExempt) null else "Review battery optimization"),
             AccessRow("install", "Install unknown apps", "android.permission.REQUEST_INSTALL_PACKAGES", "Manual owner-initiated official GitHub APK update", installStatus, "Only needed when you choose to install an update from this app. It does not install silently; Android's package installer still requires owner confirmation.", if (!installSupported || installAllowed) null else "Open install-source access"),
-            AccessRow("alarm_channel", "Anti-theft alarm notification channel", "Android notification-channel setting", "Alarm and recovery notification visibility", alarmChannelStatus, "Android can block or lower notification channels independently from the app-level notification permission. Full-screen notification eligibility also depends on channel importance.", if (alarmChannelStatus.startsWith("DENIED") || alarmChannelStatus.startsWith("RESTRICTED") || alarmChannelStatus.startsWith("UNKNOWN")) "Open alarm notification channel" else null),
             AccessRow("system_biometric_failures", "System lock-screen biometric failure events", "Android platform capability", "Failed fingerprint/face attempts on native Keyguard", "PLATFORM LIMITATION — Android does not expose a public callback to ordinary apps for failed system Keyguard biometric attempts. In-app BiometricPrompt failures and Device Admin watch-login failed PIN/pattern/password attempts are supported.", "This is an Android API boundary, not a missing permission. No app setting can grant access to these system-only events.", null)
         )
     }
