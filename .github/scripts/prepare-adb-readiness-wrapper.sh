@@ -111,8 +111,22 @@ case "$*" in
             service_output="$("$REAL_ADB" -s "$serial" shell service check settings 2>&1 || true)"
             service_output="${service_output//$'\r'/}"
             if [[ "$service_output" == "Service settings: found" ]]; then
-                retry_adb "$@"
-                exit $?
+                # SettingsProvider can disappear between service-check and the
+                # optional emulator tuning write. Do not retry this nonessential
+                # optimization twelve times: skip only the known unavailable-service
+                # failure, while preserving real settings-write failures as CI errors.
+                local settings_write_output
+                if settings_write_output=$("$REAL_ADB" "$@" 2>&1); then
+                    [[ -z "$settings_write_output" ]] || printf '%s\\n' "$settings_write_output"
+                    exit 0
+                fi
+                if grep -Eiq "Can't find service: settings|Failure calling service settings|SettingsProvider.*(not ready|unavailable)" <<< "$settings_write_output"; then
+                    : > "$settings_unavailable_marker"
+                    echo "::warning::Skipping optional emulator UI tuning because SettingsProvider became unavailable during the write. Instrumentation continues with default UI settings." >&2
+                    exit 0
+                fi
+                printf '%s\\n' "$settings_write_output" >&2
+                exit 1
             fi
             "$REAL_ADB" reconnect offline >/dev/null 2>&1 || true
             if [[ "$attempt" -lt "$settings_wait_attempts" ]]; then
