@@ -340,7 +340,6 @@ class DeviceIntelligenceActivity : FragmentActivity() {
             IntegritySignal("Protection state storage", if (storeIntegrity.protectionStateHealthy) IntegrityStatus.VERIFIED else IntegrityStatus.FAILED, 3),
             IntegritySignal("Owner-authentication throttle storage", if (storeIntegrity.authenticationThrottleHealthy) IntegrityStatus.VERIFIED else IntegrityStatus.FAILED, 2),
             IntegritySignal("Encrypted evidence vault", if (evidenceIntegrity) IntegrityStatus.VERIFIED else IntegrityStatus.FAILED, 2),
-            IntegritySignal("Async evidence metadata queue", if (droppedEvidenceWrites == 0L) IntegrityStatus.VERIFIED else IntegrityStatus.FAILED, 1),
             IntegritySignal("Encrypted front-camera photo vault", if (cameraEvidenceIntegrity) IntegrityStatus.VERIFIED else IntegrityStatus.FAILED, 1),
             IntegritySignal(
                 "Protection monitor runtime",
