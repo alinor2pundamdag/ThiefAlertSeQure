@@ -35,7 +35,7 @@ physical_test = ROOT / "app/src/androidTest/java/com/thiefalertsequre/app/Physic
 if not physical_test.exists():
     raise SystemExit("Read-only physical-device smoke test source is missing.")
 physical_source = physical_test.read_text(encoding="utf-8")
-for token in ("assumeFalse(", "Build.FINGERPRINT", "sdk_gphone", "ranchu", "goldfish"):
+for token in ("assumeFalse(", "Build.FINGERPRINT", "sdk_gphone", "ranchu", "goldfish", "genymotion", "vbox86"):
     if token not in physical_source:
         raise SystemExit(f"Physical-device smoke tests must explicitly skip emulator environments: missing {token}")
 
