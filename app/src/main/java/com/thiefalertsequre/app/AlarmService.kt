@@ -78,16 +78,7 @@ class AlarmService : Service() {
                 }.also { thermalFlashSuppressed = it.start() }
             }.getOrNull()
         }
-        val nm = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(
-                NotificationChannel(channelId, "Anti-theft alarm", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Active ThiefAlertSeQure alarm"
-                    setSound(null, null)
-                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                }
-            )
-        }
+        ensureNotificationChannel(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -744,6 +735,20 @@ class AlarmService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        /** Create the owner-configurable alarm channel without overwriting existing user choices. */
+        fun ensureNotificationChannel(context: android.content.Context) {
+            if (Build.VERSION.SDK_INT < 26) return
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Anti-theft alarm", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Active ThiefAlertSeQure alarm"
+                    setSound(null, null)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                }
+            )
+        }
+
         /** Deliver an authenticated stop to the service-owned output cleanup path. */
         fun stopAfterAuthenticatedDisarm(context: android.content.Context) {
             val stopIntent = Intent(context, AlarmService::class.java)
