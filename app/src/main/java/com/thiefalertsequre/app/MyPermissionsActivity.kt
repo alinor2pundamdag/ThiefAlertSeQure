@@ -4,7 +4,7 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.KeyguardManager
 import android.app.NotificationManager
-import android.app.SensorPrivacyManager
+import android.hardware.SensorPrivacyManager
 import android.location.LocationManager
 import android.bluetooth.BluetoothAdapter
 import android.app.admin.DevicePolicyManager
@@ -462,7 +462,10 @@ class MyPermissionsActivity : FragmentActivity() {
             } else startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_SECTION, SettingsActivity.SECTION_EVIDENCE))
             "camera_privacy" -> open(Intent(Settings.ACTION_PRIVACY_SETTINGS), Intent(Settings.ACTION_SETTINGS))
             "oem_background" -> open(
-                AndroidDeviceCompatibility.launchControlSettingsIntent(Build.MANUFACTURER, Build.BRAND, packageName),
+                AndroidDeviceCompatibility.launchControlSettingsIntent(
+                    Build.MANUFACTURER, Build.BRAND, packageName,
+                    AndroidDeviceCompatibility.LaunchControl.RUN_IN_BACKGROUND
+                ),
                 Intent(Settings.ACTION_SETTINGS)
             )
             "location" -> {
@@ -499,7 +502,7 @@ class MyPermissionsActivity : FragmentActivity() {
             )
             "install" -> if (Build.VERSION.SDK_INT >= 26) open(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")),
-                AndroidDeviceCompatibility.appInfoIntent(packageName)
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
             )
             "alarm_channel" -> open(
                 Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
