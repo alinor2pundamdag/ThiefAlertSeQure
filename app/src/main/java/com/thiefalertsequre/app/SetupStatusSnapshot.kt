@@ -59,15 +59,8 @@ object SetupStatusSnapshot {
   return SetupSnapshot(x)
  }
  fun action(c:Context,id:String):Intent?=when(id){
- "exact"->if(Build.VERSION.SDK_INT>=31)Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:${c.packageName}"))else null
- "notifications"->Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,c.packageName)
- "alarm_channel"->Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,c.packageName).putExtra(Settings.EXTRA_CHANNEL_ID,AlarmService.CHANNEL_ID)
- "fullscreen"->if(Build.VERSION.SDK_INT>=34)Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:${c.packageName}"))else null
- "battery"->if(Build.VERSION.SDK_INT>=23)Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:${c.packageName}"))else null
- "oem_background"->Intent(Settings.ACTION_SETTINGS)
- "lock"->Intent(Settings.ACTION_SECURITY_SETTINGS)
+ "exact","notifications","alarm_channel","fullscreen","battery","oem_background","lock","bt_permission"->Intent(c,MyPermissionsActivity::class.java)
  "bt"->Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
- "bt_permission"->Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:${c.packageName}"))
  "monitor"->Intent(c,SettingsActivity::class.java)
  "a2"->Intent(c,BluetoothCenterActivity::class.java)
  else->null}
