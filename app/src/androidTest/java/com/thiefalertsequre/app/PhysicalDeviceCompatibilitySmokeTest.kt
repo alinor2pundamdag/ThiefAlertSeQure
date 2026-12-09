@@ -76,7 +76,7 @@ class PhysicalDeviceCompatibilitySmokeTest {
     fun setupPermissionSnapshotIsReadableWithoutChangingSettings() {
         val snapshot = SetupStatusSnapshot.read(context)
         assertTrue("Setup snapshot must contain readiness items.", snapshot.items.isNotEmpty())
-        listOf("notifications", "alarm_channel", "fullscreen", "battery", "lock", "monitor", "bt", "a2")
+        listOf("exact", "notifications", "alarm_channel", "fullscreen", "battery", "lock", "monitor", "bt", "a2")
             .forEach { id ->
                 assertTrue("Missing setup status item: $id", snapshot.items.any { it.id == id })
             }
@@ -173,6 +173,6 @@ class PhysicalDeviceCompatibilitySmokeTest {
             Build.HARDWARE
         ).joinToString("|").lowercase()
         return listOf("generic", "unknown", "emulator", "sdk_gphone", "ranchu", "goldfish", "vbox")
-            .any(values::contains)
+            .any { token -> values.contains(token) }
     }
 }
