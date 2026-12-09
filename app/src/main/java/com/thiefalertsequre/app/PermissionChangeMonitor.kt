@@ -27,6 +27,10 @@ internal object PermissionChangeMonitor {
             current["post_notifications"] =
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         }
+        if (Build.VERSION.SDK_INT < 31) {
+            current["bluetooth_radio_enabled"] =
+                runCatching { android.bluetooth.BluetoothAdapter.getDefaultAdapter()?.isEnabled ?: false }.getOrDefault(false)
+        }
         if (Build.VERSION.SDK_INT >= 31) {
             val bluetoothConnectGranted =
                 context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
