@@ -110,8 +110,11 @@ class FsaaAlarmActivity : Activity() {
         if (CameraEvidenceCapture.hasPendingFailedAuthentication(this)) {
             CameraEvidenceCapture.capturePendingFailedAuthentication(this) {}
         }
-        if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (keyguard.isKeyguardLocked) {
             keyguardObserved = true
+        } else if (keyguardObserved) {
+            completeObservedKeyguardUnlock()
         }
     }
 
@@ -166,7 +169,45 @@ class FsaaAlarmActivity : Activity() {
             keyguardObserved = true
             return
         }
-        if (keyguardObserved) handoffToOwnerAuthentication()
+        if (keyguardObserved) completeObservedKeyguardUnlock()
+    }
+
+    /**
+     * If the owner unlocks Android Keyguard directly (rather than through this
+     * Activity's requestDismissKeyguard callback), accept only the observed
+     * locked-to-unlocked transition on a device with a secure credential.
+     */
+    private fun completeObservedKeyguardUnlock() {
+        if (keyguardDismissInFlight || authHandoffStarted || !keyguardObserved || !isAlarmActive()) return
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (keyguard.isKeyguardLocked) return
+        val proof = OwnerAuthenticationProof.fromObservedKeyguardUnlock(this, keyguardObserved)
+        if (proof == null) {
+            handoffToOwnerAuthentication()
+            return
+        }
+        val disarmedState = OwnerAuthenticationCoordinator.complete(this, proof)
+        if (disarmedState == null) {
+            if (!isAlarmActive()) {
+                authHandoffStarted = true
+                finish()
+                return
+            }
+            LocalTamperHistory.record(
+                this,
+                "fsaa_observed_keyguard_unlock_proof_rejected",
+                "Android Keyguard was observed unlocked after being locked, but the native-unlock proof was not accepted; alarm remains active"
+            )
+            handoffToOwnerAuthentication()
+            return
+        }
+        authHandoffStarted = true
+        startActivity(
+            Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+        )
+        finish()
     }
 
     private fun requestSystemAuthentication() {
