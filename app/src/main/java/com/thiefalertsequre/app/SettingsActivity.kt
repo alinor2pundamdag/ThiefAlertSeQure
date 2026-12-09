@@ -129,12 +129,14 @@ class SettingsActivity : FragmentActivity() {
         pendingCameraEvidenceExportId = null
         if (uri != null && id != null) writeCameraEvidenceExport(uri, id)
     }
-    private val notificationPermission = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { renderStatus() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedSection = intent.getStringExtra(EXTRA_SECTION)
+        if (requestedSection in setOf(SECTION_NOTIFICATIONS, SECTION_ALARM_ACCESS, SECTION_APP_PERMISSIONS)) {
+            startActivity(Intent(this, MyPermissionsActivity::class.java))
+            finish()
+            return
+        }
         if (requestedSection == null) {
             startActivity(Intent(this, SettingsDirectoryActivity::class.java))
             finish()
@@ -1741,6 +1743,13 @@ class SettingsActivity : FragmentActivity() {
 
     private fun openDndSettings() {
         open(Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS), Intent(Settings.ACTION_SOUND_SETTINGS))
+    }
+
+    private fun androidVersionContext(): String {
+        val device = AndroidDeviceCompatibility.deviceSummary(
+            Build.MANUFACTURER, Build.BRAND, Build.MODEL, Build.VERSION.RELEASE, Build.VERSION.SDK_INT
+        )
+        return "$device\nAndroid owns runtime permissions and special-access grants. Use My Permissions for their live status and supported Settings destinations."
     }
 
     private fun addSystemSettingAction(label: String, tutorialTitle: String, tutorial: String, click: () -> Unit) {
