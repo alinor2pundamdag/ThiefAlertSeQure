@@ -74,7 +74,9 @@ for workflow_name in (".github/workflows/android.yml", ".github/workflows/releas
             or "osv-all-configurations.json" not in workflow
             or "runtime-dependency-sbom.cdx.json" not in workflow
             or "audit_dependency_licenses.py" not in workflow
-            or "summarize_osv_dependency_audit.py" not in workflow):
+            or "summarize_osv_dependency_audit.py" not in workflow
+            or "--verification-metadata gradle/verification-metadata.xml" not in workflow
+            or ":app:assembleDebug :app:assembleRelease" not in workflow):
         errors.append(f"{workflow_name} must install the pinned, checksum-verified OSV-Scanner binary")
     if (
         "osv-all-configurations.json" not in workflow
