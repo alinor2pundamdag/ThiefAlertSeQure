@@ -358,15 +358,14 @@ class MyPermissionsActivity : FragmentActivity() {
     private fun performAction(id: String) {
         when (id) {
             "notifications" -> {
-                if (Build.VERSION.SDK_INT >= 33 &&
-                    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
-                    !wizardPrefs.getBoolean("requested_notifications", false).not() &&
-                    shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+                val permissionMissing = Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                val requestedBefore = wizardPrefs.getBoolean("requested_notifications", false)
+                if (permissionMissing && requestedBefore &&
+                    !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
                 ) {
                     openAppInfo()
-                } else if (Build.VERSION.SDK_INT >= 33 &&
-                    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                ) {
+                } else if (permissionMissing) {
                     wizardPrefs.edit().putBoolean("requested_notifications", true).commit()
                     notificationRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
@@ -398,8 +397,14 @@ class MyPermissionsActivity : FragmentActivity() {
                 }
             } else startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_SECTION, SettingsActivity.SECTION_EVIDENCE))
             "location" -> {
-                wizardPrefs.edit().putBoolean("requested_location", true).commit()
-                locationRequest.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+                val requestedBefore = wizardPrefs.getBoolean("requested_location", false)
+                val permanentlyDenied = requestedBefore &&
+                    !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION) &&
+                    !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)
+                if (permanentlyDenied) openAppInfo() else {
+                    wizardPrefs.edit().putBoolean("requested_location", true).commit()
+                    locationRequest.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+                }
             }
             "bluetooth" -> if (a2Enabled && Build.VERSION.SDK_INT >= 31) {
                 if (wizardPrefs.getBoolean("requested_bluetooth", false) &&
@@ -474,6 +479,7 @@ class MyPermissionsActivity : FragmentActivity() {
             content()
         }
         return MaterialCardView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             radius = dp(16).toFloat()
             cardElevation = 0f
             strokeWidth = dp(1)
@@ -499,6 +505,7 @@ class MyPermissionsActivity : FragmentActivity() {
         setTextColor(if (outlined) palette.text else palette.onPrimary)
         strokeWidth = if (outlined) dp(1) else 0
         strokeColor = android.content.res.ColorStateList.valueOf(palette.variant)
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         setOnClickListener { click() }
     }
 
