@@ -11,6 +11,8 @@ required = [
     "verify_no_emulator_workflow.py",
     "verify_no_hardcoded_secrets.py",
     "verify_dependency_policy.py",
+    "audit_dependency_licenses.py",
+    "summarize_osv_dependency_audit.py",
     "verify_ranging_privacy.py",
     "verify_evidence_privacy.py",
     "verify_local_history_storage.py",
@@ -46,14 +48,14 @@ checks = {
     "Android CI locks resolved transitive dependencies and runs OSV/SBOM": (
         "--write-locks" in android and "--write-verification-metadata sha256" in android and "osv-scanner" in android
         and "debugUnitTestRuntimeClasspath" in android and "debugAndroidTestRuntimeClasspath" in android
-        and "osv-vulnerabilities.json" in android and "cyclonedx-1-6" in android
-        and "--licenses ." in android and "dependency-licenses.txt" in android
+        and "osv-runtime-vulnerabilities.json" in android and "osv-all-configurations.json" in android
+        and "runtime-dependency-sbom.cdx.json" in android and "dependency-licenses.json" in android
     ),
     "release preflight locks resolved transitive dependencies and runs OSV/SBOM": (
         "--write-locks" in release and "--write-verification-metadata sha256" in release and "osv-scanner" in release
         and "debugUnitTestRuntimeClasspath" in release and "debugAndroidTestRuntimeClasspath" in release
-        and "osv-vulnerabilities.json" in release and "cyclonedx-1-6" in release
-        and "--licenses ." in release and "dependency-licenses.txt" in release
+        and "osv-runtime-vulnerabilities.json" in release and "osv-all-configurations.json" in release
+        and "runtime-dependency-sbom.cdx.json" in release and "dependency-licenses.json" in release
     ),
     "Android CI does not invoke emulator or instrumentation tasks": not any(
         task in android for task in forbidden_instrumentation_tasks
