@@ -279,7 +279,7 @@ directory_source = (APP / "SettingsDirectoryActivity.kt").read_text(encoding="ut
 for required in (
     "Main alarm audio", "Secondary alert audio", "Charger monitor",
     "Motion alert", "Battery alert", "My Permissions",
-    "Background & DND", "Screen lock & admin", "Alarm volume"
+    "Do Not Disturb", "Screen lock & admin", "Alarm volume"
 ):
     if required not in directory_source:
         errors.append("Settings directory missing focused destination: " + required)
