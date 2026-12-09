@@ -465,6 +465,24 @@ class SettingsActivity : FragmentActivity() {
             13f, R.color.tas_muted
         ))
         root.addView(space(8))
+        val primarySoundEnabled = AlarmSoundStore.isAlarmSoundEnabled(this)
+        root.addView(action("Main alarm sound: ${if (primarySoundEnabled) "ON" else "OFF"}") {
+            val enabled = !AlarmSoundStore.isAlarmSoundEnabled(this)
+            if (AlarmSoundStore.setAlarmSoundEnabled(this, enabled)) {
+                if (ProtectionStore(this).read().mode == ProtectionMode.ALARM_TRIGGERED) {
+                    runCatching {
+                        ContextCompat.startForegroundService(
+                            this, Intent(this, AlarmService::class.java).setAction(AlarmService.ACTION_REFRESH_OUTPUTS)
+                        )
+                    }
+                }
+                render()
+            } else {
+                android.widget.Toast.makeText(this, "Could not save the main alarm sound setting.", android.widget.Toast.LENGTH_LONG).show()
+            }
+        })
+        root.addView(text("This switch controls only the primary alarm audio. FSAA, CFA flash, haptics, and the optional secondary alert remain independent.", 12f, R.color.tas_muted))
+        root.addView(space(6))
         root.addView(text("Built-in alarm tone: " + AlarmSoundStore.selectedBuiltInPreset(this).label, 13f, R.color.tas_text))
         root.addView(action("Change built-in alarm tone (5 presets + packaged default)") {
             val selected = AlarmSoundStore.selectNextBuiltInPreset(this)
