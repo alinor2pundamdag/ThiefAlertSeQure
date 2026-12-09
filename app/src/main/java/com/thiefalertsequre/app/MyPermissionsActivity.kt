@@ -123,7 +123,7 @@ class MyPermissionsActivity : FragmentActivity() {
         root.addView(text("RUNTIME PERMISSIONS, SPECIAL ACCESS & PLATFORM CAPABILITIES", 11f, palette.primary, true))
         root.addView(space(8))
         val accessSections = listOf(
-            "ALARM & NOTIFICATION ACCESS" to setOf("notifications", "alarm_channel", "exact", "fullscreen"),
+            "ALARM & NOTIFICATION ACCESS" to setOf("notifications", "alarm_channel", "exact", "fullscreen", "screen_wake"),
             "DEVICE AUTHENTICATION & LOCK" to setOf("secure_lock", "admin"),
             "OPTIONAL EVIDENCE & CONNECTIVITY" to setOf("camera", "camera_privacy", "location", "bluetooth"),
             "BACKGROUND & APP INSTALLATION" to setOf("battery", "oem_background", "install"),
@@ -168,7 +168,7 @@ class MyPermissionsActivity : FragmentActivity() {
             addView(text("NOT REQUESTED BY THIS APP", 11f, palette.primary, true))
             addView(space(5))
             addView(text(
-                "Contacts, SMS, microphone, call logs, accessibility-service control, overlay access, and broad storage access are not required by the current protection features. Do not grant unrelated access.",
+                "Do Not Disturb policy access, Notification Access (notification listener), Accessibility Service, Display over other apps, Contacts, SMS, microphone, call logs, and broad storage access are not required by the current protection features. Do not grant these unrelated accesses.",
                 12f, palette.muted
             ))
         })
@@ -406,6 +406,7 @@ class MyPermissionsActivity : FragmentActivity() {
             AccessRow("alarm_channel", "Anti-theft alarm notification channel", "Android notification-channel setting", "Alarm and recovery notification visibility", alarmChannelStatus, "Android can block or lower notification channels independently from the app-level notification permission. Full-screen notification eligibility also depends on channel importance.", if (alarmChannelStatus.startsWith("DENIED") || alarmChannelStatus.startsWith("RESTRICTED") || alarmChannelStatus.startsWith("UNKNOWN")) "Open alarm notification channel" else null),
             AccessRow("exact", "Alarms & reminders", "android.permission.SCHEDULE_EXACT_ALARM", "Precise charger-removal countdown and deadline recovery", exactStatus, "Android 12+ controls exact-alarm special access. If denied, the scheduler uses a fallback that can be delayed.", if (exactStatus.startsWith("DENIED")) "Open exact-alarm access" else null),
             AccessRow("fullscreen", "Full-screen intent access", "android.permission.USE_FULL_SCREEN_INTENT", "FSAA HTML lock-screen presentation", fullscreenStatus, "Android 14+ controls full-screen intent access separately. The app checks actual access and keeps alarm audio/flash independent.", if (fullscreenStatus.startsWith("DENIED")) "Open full-screen access" else null),
+            AccessRow("screen_wake", "Lock-screen display & screen wake", "Activity.setShowWhenLocked(true) + Activity.setTurnScreenOn(true) / android:turnScreenOn", "Show FSAA over Keyguard and wake the display", "CONFIGURED — no separate Special Access permission exists for this Activity capability", "The FSAA Activity declares showWhenLocked and turnScreenOn in the manifest and reapplies the public Activity APIs at runtime. Android/OEM policy can still prevent the full-screen notification from launching the Activity; this row is not a user-grantable permission.", null),
             AccessRow("secure_lock", "Secure device lock", "Android Keyguard credential (PIN / pattern / password)", "Native owner authentication and recovery", if (secureLock) "GRANTED" else "DENIED — configure a secure Android lock", "Android verifies the credential. ThiefAlertSeQure never reads or stores the PIN, pattern, password, or biometric template.", if (secureLock) null else "Open Android screen-lock settings"),
             AccessRow("admin", "Device Administrator", "DeviceAdminReceiver policies: force-lock, watch-login", "Automatic Screen Lock and failed device-credential event detection", adminStatus, "Owner activation is required. This is not Device Owner enrollment and does not grant kiosk privileges.", if (adminStatus.startsWith("DENIED")) "Activate Device Administrator" else null),
             AccessRow("camera", "Camera permission", "android.permission.CAMERA", "Optional encrypted front-camera evidence after authentication events", cameraStatus, "Only requested after you enable front-camera evidence. The CFA torch uses Android's torch API and does not need CAMERA permission.", if (!frontCamera || cameraGranted) null else if (cameraEvidenceEnabled) "Grant camera permission" else "Open photo-evidence settings"),
