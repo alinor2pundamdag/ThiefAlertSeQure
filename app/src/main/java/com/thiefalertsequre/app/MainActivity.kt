@@ -37,8 +37,6 @@ class MainActivity : FragmentActivity() {
     private lateinit var credentialButton: MaterialButton
     private lateinit var cancelButton: MaterialButton
     private lateinit var managedButton: MaterialButton
-    private lateinit var screenLockButton: MaterialButton
-    private var fullScreenAccessButton: MaterialButton? = null
     private var biometricPrompt: BiometricPrompt? = null
     private var autoAuthenticationRequested = false
     private var lastBatchThreeRefreshAt = 0L
@@ -294,13 +292,6 @@ class MainActivity : FragmentActivity() {
             13f, getColor(R.color.tas_muted), false
         ), matchWrap())
         hardeningContent.addView(space(12))
-        val deviceAdmin = getSystemService(DevicePolicyManager::class.java)
-        val adminComponent = ComponentName(this, ThiefAlertAdminReceiver::class.java)
-        screenLockButton = outlinedButton(
-            if (deviceAdmin.isAdminActive(adminComponent)) "Automatic screen lock: ENABLED" else "Enable automatic screen lock"
-        ) { requestDeviceAdministrator() }
-        hardeningContent.addView(screenLockButton, matchWrap())
-        hardeningContent.addView(space(8))
         managedButton = button("Check Device Owner eligibility") { manageDeviceOwnerMode() }
         hardeningContent.addView(managedButton, matchWrap())
         hardeningContent.addView(space(8))
@@ -312,36 +303,16 @@ class MainActivity : FragmentActivity() {
         root.addView(hardeningCard, matchWrap())
         root.addView(space(20))
 
-        root.addView(sectionTitle("RELIABILITY & SYSTEM ACCESS"), matchWrap())
+        root.addView(sectionTitle("ANDROID PERMISSIONS & SPECIAL ACCESS"), matchWrap())
         root.addView(space(10))
-        root.addView(systemSettingRow("Enable precise 10-second alarm timing", "Exact alarms",
-            "Android 12 (API 31)+ requires special Alarms & reminders access for exact scheduling. Allow ThiefAlertSeQure if listed. Android 8–11 has no separate exact-alarm access page; timing uses the platform's available alarm behavior.") { requestExactAlarmAccess() }, matchWrap())
-        if (Build.VERSION.SDK_INT >= 34 && AlarmPresentationSettings.isFsaaEnabled(this)) {
-            root.addView(space(8))
-            val fullScreenRow = systemSettingRow("Allow FSAA full-screen presentation", "Full-screen intent",
-                "When FSAA is ON, Android 14+ controls full-screen intent access separately. Android may deny access based on alarm/calling eligibility; the ongoing alarm notification and independently enabled alarm outputs remain the fallback.") { requestFullScreenIntentAccess() }
-            fullScreenAccessButton = fullScreenRow.getChildAt(0) as? MaterialButton
-            root.addView(fullScreenRow, matchWrap())
-        } else if (Build.VERSION.SDK_INT >= 34) {
-            root.addView(space(8))
-            root.addView(label("FSAA is OFF. Full-screen intent access is not required until you enable FSAA in Alarm Display settings.", 12f, getColor(R.color.tas_muted), false), matchWrap())
-            fullScreenAccessButton = null
-        }
+        root.addView(label(
+            "Runtime permissions, alarm-channel access, exact alarms, FSAA access, secure device lock, Device Administrator, camera, Bluetooth, battery and OEM background controls are managed from one place to avoid duplicate settings and conflicting instructions.",
+            13f, getColor(R.color.tas_muted), false
+        ), matchWrap())
         root.addView(space(8))
-        root.addView(systemSettingRow("Open alarm notification settings", "Alarm notifications",
-            "Open the Anti-theft alarm notification channel and enable it. Keep channel importance high and allow lock-screen display. Android 13+ also needs app-level notification permission.") { openAlarmNotificationSettings() }, matchWrap())
-        root.addView(space(8))
-        root.addView(systemSettingRow("Set device PIN, pattern or password", "Secure screen lock",
-            "Set a secure PIN, pattern, or password in Android Security settings. ThiefAlertSeQure relies on Android Keyguard for credential verification and never reads or stores the credential.") { openDeviceSecuritySettings() }, matchWrap())
-        root.addView(space(8))
-        root.addView(systemSettingRow("Configure Do Not Disturb alarm exceptions", "Do Not Disturb",
-            "Review DND schedules and allow alarms to interrupt if you need audible theft alerts during DND. The OS and OEM still control sound routing and interruption policy.") { openDndSettings() }, matchWrap())
-        root.addView(space(8))
-        root.addView(systemSettingRow("Set battery usage to Unrestricted", "Battery optimization",
-            "Choose Unrestricted / Don't optimize for ThiefAlertSeQure where available. This reduces Doze restrictions but cannot prevent Force stop, uninstall, shutdown, or all OEM background limits.") { openBatteryOptimizationSettings() }, matchWrap())
-        root.addView(space(8))
-        root.addView(systemSettingRow("Review app battery and background settings", "App battery and background",
-            AndroidDeviceCompatibility.backgroundSettingsGuide(Build.MANUFACTURER, Build.BRAND)) { openAppSettings() }, matchWrap())
+        root.addView(outlinedButton("Open My Permissions • all Android access") {
+            startActivity(Intent(this, MyPermissionsActivity::class.java))
+        }, matchWrap())
         root.addView(space(8))
         root.addView(outlinedButton("Open organized settings directory") {
             startActivity(Intent(this, SettingsDirectoryActivity::class.java))
@@ -878,12 +849,6 @@ class MainActivity : FragmentActivity() {
         } else {
             "Alarm notification channel is set to High importance or higher."
         }
-        screenLockButton.text = when {
-            !autoLockEnabled -> "Automatic screen lock: OFF • Settings"
-            adminActive -> "Automatic screen lock: ON"
-            else -> "Enable Device Admin for automatic screen lock"
-        }
-        if (Build.VERSION.SDK_INT >= 34 && fsaaEnabled) fullScreenAccessButton?.text = if (getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) "FSAA full-screen access: ENABLED" else "Allow FSAA full-screen presentation"
         val ownerMessage = if (ManagedProtectionController.isDeviceOwner(this)) {
             if (ManagedProtectionController.isPolicyConfigured(this)) "Managed Device Owner lockdown is configured." else "Device Owner is enrolled; managed lockdown is not enabled."
         } else {
