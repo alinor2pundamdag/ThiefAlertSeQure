@@ -168,9 +168,13 @@ jobs:
             --runtime-exit-code "$RUNTIME_VULN_STATUS" \
             --output "$AUDIT_DIR/osv-dependency-summary.json"
 
-          if [[ "$FULL_SBOM_STATUS" -ne 0 ]]; then
+          if [[ "$FULL_SBOM_STATUS" -ne 0 && "$FULL_SBOM_STATUS" -ne 1 ]]; then
             echo "::error::OSV-Scanner could not generate the full CycloneDX SBOM."
             exit "$FULL_SBOM_STATUS"
+          fi
+          if [[ "$FULL_SBOM_STATUS" -eq 1 && "$FULL_VULN_STATUS" -ne 1 ]]; then
+            echo "::error::Full CycloneDX SBOM reported findings without a matching full vulnerability scan result."
+            exit 1
           fi
           if [[ "$RUNTIME_SBOM_STATUS" -ne 0 ]]; then
             echo "::error::OSV-Scanner could not generate the runtime CycloneDX SBOM."
