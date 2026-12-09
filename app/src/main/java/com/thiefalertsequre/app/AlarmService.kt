@@ -406,6 +406,8 @@ class AlarmService : Service() {
                 LocalTamperHistory.record(this, "secondary_alarm_playback_failed", "Secondary MediaPlayer error $what/$extra; primary alarm remains active")
                 if (secondaryPlayer === failed) secondaryPlayer = null
                 runCatching { failed.release() }
+                releaseAudioFocusIfNoAlarmAudio()
+                syncVolumeEnforcement()
                 true
             }
             media.prepareAsync()
