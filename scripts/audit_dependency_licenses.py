@@ -167,7 +167,10 @@ def main():
             item["license_status"] in ("LICENSES_DECLARED", "LICENSES_INHERITED_FROM_PARENT_POM")
             for item in results
         ),
-        "license_metadata_missing_or_unreadable": sum(item["license_status"] != "LICENSES_DECLARED" for item in results),
+        "license_metadata_missing_or_unreadable": sum(
+            item["license_status"] not in ("LICENSES_DECLARED", "LICENSES_INHERITED_FROM_PARENT_POM")
+            for item in results
+        ),
         "runtime_license_metadata_missing": runtime_missing,
         "runtime_license_metadata_complete": not runtime_missing,
         "dependencies": results,
