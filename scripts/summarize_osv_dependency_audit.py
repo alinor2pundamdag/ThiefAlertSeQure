@@ -117,8 +117,14 @@ def main():
     if args.runtime_exit_code != 0 or runtime_report or runtime_unmapped:
         print("ERROR: app runtime dependency vulnerability scan is not clean.")
         return 1
-    if args.full_exit_code != 0 and not full:
-        print("ERROR: full dependency scan failed without producing classified vulnerability findings.")
+    if args.full_exit_code not in (0, 1):
+        print("ERROR: full dependency scan had a scanner/network/configuration failure.")
+        return 1
+    if args.full_exit_code == 1 and not full:
+        print("ERROR: full dependency scan returned a vulnerability exit code without classified findings.")
+        return 1
+    if args.full_exit_code == 0 and full:
+        print("ERROR: full dependency scan reported findings but returned an inconsistent exit code.")
         return 1
     if unmapped:
         print("ERROR: full scan findings could not be mapped to a Gradle configuration.")
