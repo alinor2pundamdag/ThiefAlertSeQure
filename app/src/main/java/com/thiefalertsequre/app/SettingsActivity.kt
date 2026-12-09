@@ -135,8 +135,6 @@ class SettingsActivity : FragmentActivity() {
         root.addView(action("Appearance & 16 themes") { startActivity(Intent(this, ThemeActivity::class.java)) })
         root.addView(space(7))
         root.addView(action("Verified Android setup status") { startActivity(Intent(this, SetupStatusActivity::class.java)) })
-        root.addView(space(7))
-        root.addView(action("My Permissions • runtime and special access") { startActivity(Intent(this, MyPermissionsActivity::class.java)) })
         root.addView(space(18))
 
         val statusCard = MaterialCardView(this).apply {
