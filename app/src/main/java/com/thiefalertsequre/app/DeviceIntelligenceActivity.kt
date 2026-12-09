@@ -266,6 +266,7 @@ class DeviceIntelligenceActivity : FragmentActivity() {
         val secureLock = getSystemService(KeyguardManager::class.java).isDeviceSecure
         val notificationManager = getSystemService(NotificationManager::class.java)
         val fullScreenIntent = if (Build.VERSION.SDK_INT >= 34) runCatching { notificationManager.canUseFullScreenIntent() }.getOrDefault(false) else true
+        val fsaaEnabled = AlarmPresentationSettings.isFsaaEnabled(this)
         val monitorPrefs = getSharedPreferences(ProtectionMonitorService.PREFS, MODE_PRIVATE)
         val monitorEnabled = SafePreferences.boolean(monitorPrefs, ProtectionMonitorService.KEY_ENABLED, ProtectionMonitorPolicy.DEFAULT_ENABLED)
         val monitorRunning = SafePreferences.boolean(monitorPrefs, ProtectionMonitorService.KEY_RUNNING, false)
@@ -278,9 +279,10 @@ class DeviceIntelligenceActivity : FragmentActivity() {
         val btConnect = Build.VERSION.SDK_INT < 31 || checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
         val a2Enabled = SafePreferences.boolean(monitorPrefs, ProtectionMonitorService.KEY_BT_ALERT_ENABLED, false)
         val fullScreenSummary = when {
+            !fsaaEnabled -> "FSAA is OFF — full-screen intent access is not required"
             Build.VERSION.SDK_INT < 34 -> "FSAA is controlled by the owner setting — no separate Android access gate on this version"
-            fullScreenIntent -> "FSAA is fixed ON — full-screen presentation allowed by Android"
-            else -> "FSAA is fixed ON — Android access not granted; ongoing alarm notification and outputs remain available"
+            fullScreenIntent -> "FSAA is ON — full-screen presentation access is granted by Android"
+            else -> "FSAA is ON — Android access is not granted; ongoing alarm notification and enabled outputs remain available"
         }
         val exactAlarmSummary = when {
             !monitorEnabled -> "Not needed while the protection monitor is disabled"
@@ -316,7 +318,7 @@ class DeviceIntelligenceActivity : FragmentActivity() {
             add(ReadinessSignal("Alarm notifications enabled", notifications, 15))
             add(ReadinessSignal("Secure Android screen lock configured", secureLock, 15))
             if (monitorEnabled) add(ReadinessSignal("Exact alarm scheduling available", exactAlarm, 15))
-            add(ReadinessSignal("Android full-screen intent access for fixed FSAA", fullScreenIntent, 10))
+            add(ReadinessSignal("Android full-screen intent access for owner-enabled FSAA", !fsaaEnabled || fullScreenIntent, 10))
             if (a2Enabled) add(ReadinessSignal("Optional Bluetooth Connect permission available", btConnect, 10))
             add(ReadinessSignal("Battery optimization exemption", power.isIgnoringBatteryOptimizations(packageName), 10))
         }
