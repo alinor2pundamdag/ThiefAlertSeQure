@@ -98,7 +98,7 @@ internal object CameraEvidenceCapture {
     fun capturePendingFailedAuthentication(activity: Activity, onComplete: () -> Unit) {
         val prefs = activity.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
         val source = SafePreferences.string(prefs, KEY_PENDING_FAILURE_SOURCE, null)
-        if (source == null) { onComplete(); return }
+        if (source == null || inFlight.get()) { onComplete(); return }
         val pendingAt = SafePreferences.long(prefs, KEY_PENDING_FAILURE_AT, 0L)
         val now = System.currentTimeMillis()
         if (pendingAt <= 0L || now < pendingAt || now - pendingAt > 10L * 60L * 1000L) {
