@@ -72,6 +72,7 @@ internal object CameraEvidenceCapture {
 
     private fun queueFailedAuthenticationCapture(context: Context, source: String, failedAttempts: Int) {
         if (!isEnabled(context) ||
+            !context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT) ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
             ProtectionStore(context).read().mode != ProtectionMode.ALARM_TRIGGERED
         ) return
