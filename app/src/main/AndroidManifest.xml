@@ -46,6 +46,7 @@
         </activity>
         <activity android:name=".SettingsDirectoryActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity android:name=".MyPermissionsActivity" android:exported="false" />
         <activity android:name=".CameraEvidenceArchiveActivity" android:exported="false" />
         <activity android:name=".BluetoothCenterActivity" android:exported="false" />
         <activity android:name=".DeviceIntelligenceActivity" android:exported="false" />
