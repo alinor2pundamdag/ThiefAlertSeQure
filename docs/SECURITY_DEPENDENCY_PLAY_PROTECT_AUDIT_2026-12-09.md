@@ -110,6 +110,7 @@ Versions read from root Gradle files, wrapper properties, and `app/build.gradle.
 ### Dependency audit gaps
 
 - No Gradle dependency lockfile or `gradle/verification-metadata.xml`.
+- Android CI and release preflight now statically enforce exact plugin/direct dependency versions, the Gradle wrapper SHA-256 and URL validation, approved repositories, and rejection of dynamic versions, `mavenLocal()`, `jcenter()`, and cleartext Maven URLs. This does not resolve or scan transitive dependencies.
 - Android CI now resolves and uploads `debugRuntimeClasspath` and `releaseRuntimeClasspath` reports. No current-head workflow has produced those artifacts yet, so the resolved graph is still **NOT VERIFIED**.
 - No SBOM or OSV/CVE scan of the resolved transitive graph.
 - Android CI and release preflight now include a high-confidence hardcoded-secret pattern scan over tracked text files. This is not a scan of Git history or a replacement for provider-side secret scanning, and no current-head run has executed it yet.
