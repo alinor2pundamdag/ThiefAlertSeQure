@@ -300,7 +300,8 @@ class MyPermissionsActivity : FragmentActivity() {
         val alarmChannelStatus = when {
             alarmChannelImportance == null -> "UNKNOWN — created when alarm service first runs"
             alarmChannelImportance == NotificationManager.IMPORTANCE_NONE -> "DENIED — alarm channel blocked"
-            else -> "GRANTED"
+            alarmChannelImportance < NotificationManager.IMPORTANCE_HIGH -> "RESTRICTED — channel importance is below HIGH; Android may suppress heads-up/full-screen presentation"
+            else -> "GRANTED — alarm channel importance is HIGH or above"
         }
         val cameraStatus = when {
             !frontCamera -> "UNAVAILABLE — no front camera reported"
@@ -309,6 +310,7 @@ class MyPermissionsActivity : FragmentActivity() {
             else -> runtimeDeniedStatus(Manifest.permission.CAMERA, "camera")
         }
         val locationStatus = when {
+            !locationGranted && locationServicesEnabled == false -> "NOT REQUIRED — no location permission granted; Android Location services are OFF"
             !locationGranted -> "NOT REQUIRED — only for an owner-requested one-shot snapshot"
             locationServicesEnabled == false -> "RESTRICTED — Android Location services are OFF"
             locationServicesEnabled == null -> "GRANTED — permission present; system Location toggle not verifiable on this Android version"
@@ -317,13 +319,13 @@ class MyPermissionsActivity : FragmentActivity() {
         }
         val bluetoothStatus = when {
             !bluetoothSupported -> "UNAVAILABLE — no Bluetooth hardware reported"
-            Build.VERSION.SDK_INT < 31 -> "GRANTED — legacy install-time Bluetooth permission"
-            bluetoothGranted && a2Enabled && !bluetoothRadioEnabled -> "RESTRICTED — Bluetooth radio is OFF"
-            bluetoothGranted && a2Enabled -> "GRANTED — permission and Bluetooth radio ON"
+            a2Enabled && !bluetoothGranted -> runtimeDeniedStatus(Manifest.permission.BLUETOOTH_CONNECT, "bluetooth")
+            a2Enabled && !bluetoothRadioEnabled -> "RESTRICTED — Bluetooth radio is OFF"
+            a2Enabled -> "GRANTED — permission and Bluetooth radio ON"
             bluetoothGranted && !bluetoothRadioEnabled -> "GRANTED — permission present; Bluetooth radio OFF; A2 feature currently OFF"
+            Build.VERSION.SDK_INT < 31 -> "GRANTED — legacy install-time Bluetooth permission"
             bluetoothGranted -> "GRANTED — A2 feature currently OFF"
-            !a2Enabled -> "NOT REQUIRED — trusted Bluetooth feature OFF"
-            else -> runtimeDeniedStatus(Manifest.permission.BLUETOOTH_CONNECT, "bluetooth")
+            else -> "NOT REQUIRED — trusted Bluetooth feature OFF"
         }
         val adminStatus = when {
             admin -> "GRANTED"
@@ -371,7 +373,7 @@ class MyPermissionsActivity : FragmentActivity() {
             AccessRow("bluetooth", "Nearby devices / Bluetooth Connect", "android.permission.BLUETOOTH_CONNECT", "Optional trusted Bluetooth separation alert", bluetoothStatus, "Android 12+ requires Connect at runtime when you select a paired accessory. No Bluetooth Scan or location permission is requested.", when { !bluetoothSupported -> null; a2Enabled && bluetoothGranted && !bluetoothRadioEnabled -> "Open Bluetooth settings"; bluetoothGranted -> null; a2Enabled -> "Grant Bluetooth Connect"; else -> "Open Bluetooth feature settings" }),
             AccessRow("battery", "Battery optimization exemption", "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "Optional background reliability recommendation", batteryStatus, "This is optional and may increase battery use. It cannot override Force stop or manufacturer-specific power controls.", if (Build.VERSION.SDK_INT < 23 || batteryExempt) null else "Review battery optimization"),
             AccessRow("install", "Install unknown apps", "android.permission.REQUEST_INSTALL_PACKAGES", "Manual owner-initiated official GitHub APK update", installStatus, "Only needed when you choose to install an update from this app. It does not install silently; Android's package installer still requires owner confirmation.", if (!installSupported || installAllowed) null else "Open install-source access"),
-            AccessRow("alarm_channel", "Anti-theft alarm notification channel", "Android notification-channel setting", "Alarm and recovery notification visibility", alarmChannelStatus, "Android can block or lower notification channels independently from the app-level notification permission.", if (alarmChannelStatus.startsWith("DENIED")) "Open alarm notification channel" else null)
+            AccessRow("alarm_channel", "Anti-theft alarm notification channel", "Android notification-channel setting", "Alarm and recovery notification visibility", alarmChannelStatus, "Android can block or lower notification channels independently from the app-level notification permission. Full-screen notification eligibility also depends on channel importance.", if (alarmChannelStatus.startsWith("DENIED") || alarmChannelStatus.startsWith("RESTRICTED")) "Open alarm notification channel" else null)
         )
     }
 
