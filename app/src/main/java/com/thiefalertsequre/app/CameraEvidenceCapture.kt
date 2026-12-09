@@ -141,7 +141,7 @@ internal object CameraEvidenceCapture {
         val app = activity.applicationContext
         fun completeWithoutCapture() {
             runCatching { onResult?.invoke(false) }
-            runCatching { completeWithoutCapture() }
+            runCatching { onComplete?.invoke() }
         }
         if (!isEnabled(app)) { completeWithoutCapture(); return }
         val permissionGranted = ContextCompat.checkSelfPermission(
