@@ -103,7 +103,7 @@ for screen in (
 for screen in (
     "MainActivity.kt", "SettingsActivity.kt", "BluetoothCenterActivity.kt",
     "DeviceIntelligenceActivity.kt", "ThemeActivity.kt", "SetupStatusActivity.kt", "AboutActivity.kt",
-    "LocalTamperHistoryActivity.kt", "AppearanceStudioOptionsActivity.kt"
+    "LocalTamperHistoryActivity.kt", "AppearanceStudioOptionsActivity.kt", "MyPermissionsActivity.kt"
 ):
     source = (APP / screen).read_text(encoding="utf-8")
     if ".markAsPageHeading()" not in source:
@@ -113,6 +113,8 @@ if not accessibility_helper.is_file() or "ViewCompat.setAccessibilityHeading" no
     errors.append("PageAccessibility.kt must use AndroidX ViewCompat accessibility heading semantics")
 
 settings_activity = (APP / "SettingsActivity.kt").read_text(encoding="utf-8")
+permissions_activity = (APP / "MyPermissionsActivity.kt").read_text(encoding="utf-8")
+wizard_policy = (APP / "PermissionWizardPolicy.kt").read_text(encoding="utf-8")
 resume_block = re.search(r"override fun onResume\(\).*?override fun onPause\(", settings_activity, re.S)
 pause_block = re.search(r"override fun onPause\(\).*?override fun onDestroy\(", settings_activity, re.S)
 if not resume_block or "render()" not in resume_block.group(0):
@@ -282,6 +284,14 @@ for required in (
 ):
     if required not in directory_source:
         errors.append("Settings directory missing focused destination: " + required)
+if "My Permissions" not in directory_source or "MyPermissionsActivity" not in directory_source:
+    errors.append("Settings directory must expose the dedicated My Permissions page")
+if '"alarm_channel"' not in wizard_policy or "alarmChannelReady" not in wizard_policy:
+    errors.append("First-run permission wizard must verify HIGH alarm-channel importance")
+if "system_biometric_failures" not in permissions_activity:
+    errors.append("My Permissions must disclose Android's system-Keyguard biometric failure callback limitation")
+if "AlarmService.ensureNotificationChannel(this)" not in permissions_activity:
+    errors.append("My Permissions must create the alarm channel before checking readiness")
 if "dashboardPageRenderer" not in main_activity or "DashboardNavigation.EXTRA_PAGE" not in main_activity:
     errors.append("MainActivity must restore Home/Protect after navigating from another Activity")
 if "DEVICE INTELLIGENCE" in main_activity:
