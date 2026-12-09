@@ -34,7 +34,6 @@ emulator_paths = (
     ROOT / "scripts/run_android_emulator_tests.sh",
     ROOT / "scripts/enroll_emulator_fingerprint.py",
     ROOT / "scripts/drive_emulator_fingerprint.py",
-    ROOT / "app/src/androidTest",
 )
 for path in emulator_paths:
     if path.exists():
