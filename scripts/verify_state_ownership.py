@@ -73,6 +73,15 @@ for activity_name in ("BluetoothCenterActivity.kt", "DeviceIntelligenceActivity.
     if "Executors.newSingleThreadExecutor()" in activity_source:
         errors.append(activity_name + " must not use an unbounded root-diagnostics executor")
 
+root_inspector = (JAVA / "com/thiefalertsequre/app/RootCapabilityInspector.kt").read_text(encoding="utf-8")
+bluetooth_center = (JAVA / "com/thiefalertsequre/app/BluetoothCenterActivity.kt").read_text(encoding="utf-8")
+if (
+    "if (!authorization.isRootAuthorized)" not in root_inspector
+    or "no su command was executed" not in root_inspector
+    or "collectBluetoothDiagnostics(report)" not in bluetooth_center
+):
+    errors.append("Privileged root diagnostics must require an explicit verified uid=0 authorization result")
+
 if errors:
     print("\n".join("ERROR: " + item for item in errors))
     sys.exit(1)
