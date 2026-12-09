@@ -25,6 +25,7 @@ data class SetupSnapshot(val items:List<SetupItem>){
 }
 object SetupStatusSnapshot {
  fun read(c:Context):SetupSnapshot{
+  AlarmService.ensureNotificationChannel(c)
   val x=mutableListOf<SetupItem>();val alarm=c.getSystemService(AlarmManager::class.java)
   if(Build.VERSION.SDK_INT>=31){val ok=runCatching{alarm.canScheduleExactAlarms()}.getOrDefault(false);x+=SetupItem("exact","Exact alarm scheduling access",if(ok)SetupState.VERIFIED else SetupState.ACTION_REQUIRED,if(ok)"Android confirms exact-alarm scheduling access." else "Android has not granted exact-alarm special access.")}else x+=SetupItem("exact","Exact alarm access",SetupState.UNSUPPORTED,"No separate access gate on this Android version.")
   val notifs=runCatching{NotificationManagerCompat.from(c).areNotificationsEnabled()}.getOrDefault(false)
