@@ -490,7 +490,7 @@ class AlarmService : Service() {
         if (launchFsaa && AlarmPresentationSettings.isFsaaEnabled(this) &&
             AlarmPresentationPolicy.shouldUseFullScreenIntent(Build.VERSION.SDK_INT, fullScreenAccessGranted)
         ) {
-            // The fixed FSAA presentation is separate from the app dashboard and owner-auth flow.
+            // The original FSAA HTML presentation is separate from the app dashboard and owner-auth flow.
             // Android 14+ may deny full-screen access; the ongoing alarm notification remains fallback.
             builder.setFullScreenIntent(fsaaPendingIntent, true)
         }
