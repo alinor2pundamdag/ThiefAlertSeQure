@@ -60,6 +60,12 @@ for required in (
     if required not in theme_activity:
         errors.append("ThemeActivity missing required preview/inset contract: " + required)
 
+if (
+    'action("My Permissions • runtime and special access")' in settings_activity
+    or settings_activity.count('action("Open My Permissions")') != 1
+):
+    errors.append("Settings must expose exactly one My Permissions action in its dedicated Android access section")
+
 bluetooth_activity = (APP / "BluetoothCenterActivity.kt").read_text(encoding="utf-8")
 if "AndroidDeviceCompatibility.open(this, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)" not in bluetooth_activity:
     errors.append("BluetoothCenterActivity must provide a fallback for Bluetooth Settings navigation")
