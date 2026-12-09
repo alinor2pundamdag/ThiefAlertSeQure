@@ -153,7 +153,7 @@ if (
     or "Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT" not in main_activity
     or "Android has not granted full-screen notification access" not in main_activity
 ):
-    errors.append("Fixed FSAA must disclose Android full-screen access status and provide a guarded Settings route")
+    errors.append("Owner-enabled FSAA must disclose Android full-screen access status and provide a guarded Settings route")
 
 main_activity = (APP / "MainActivity.kt").read_text(encoding="utf-8")
 if "minHeight = dp(46)" in main_activity:
@@ -187,14 +187,14 @@ if (
     or "fsaaEnabled" not in full_screen_policy
     or "not required until the owner enables FSAA" not in full_screen_policy
 ):
-    errors.append("Full-screen setup status must reflect fixed-ON FSAA and Android-controlled access")
+    errors.append("Full-screen setup status must reflect the owner-toggleable FSAA setting and Android-controlled access")
 
 setup_snapshot = (APP / "SetupStatusSnapshot.kt").read_text(encoding="utf-8")
 if (
     "FullScreenSetupStatusPolicy.evaluate(Build.VERSION.SDK_INT,fullScreenAccess,AlarmPresentationSettings.isFsaaEnabled(c))" not in setup_snapshot
     or "dashboardEnabled" in setup_snapshot
 ):
-    errors.append("Setup status must evaluate fixed FSAA access without a removed owner toggle")
+    errors.append("Setup status must evaluate full-screen access only while owner-enabled FSAA is ON")
 
 setup_activity = (APP / "SetupStatusActivity.kt").read_text(encoding="utf-8")
 if "item.state == SetupState.ACTION_REQUIRED || item.state == SetupState.UNKNOWN" not in setup_activity:
