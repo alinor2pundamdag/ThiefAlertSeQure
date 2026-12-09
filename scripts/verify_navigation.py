@@ -62,7 +62,7 @@ for required in (
 
 if (
     'action("My Permissions • runtime and special access")' in settings_activity
-    or settings_activity.count('action("Open My Permissions")') != 1
+    or settings_activity.count('addSystemSettingAction("Open My Permissions"') != 1
 ):
     errors.append("Settings must expose exactly one My Permissions action in its dedicated Android access section")
 
