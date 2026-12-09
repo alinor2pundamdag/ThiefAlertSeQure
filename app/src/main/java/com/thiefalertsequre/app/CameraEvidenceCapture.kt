@@ -141,7 +141,7 @@ internal object CameraEvidenceCapture {
         val app = activity.applicationContext
         fun completeWithoutCapture() {
             runCatching { onResult?.invoke(false) }
-            runCatching { onComplete?.invoke() }
+            runCatching { completeWithoutCapture() }
         }
         if (!isEnabled(app)) { completeWithoutCapture(); return }
         val permissionGranted = ContextCompat.checkSelfPermission(
@@ -157,14 +157,14 @@ internal object CameraEvidenceCapture {
         }
         if (!inFlight.compareAndSet(false, true)) {
             recordFailure(app, "camera_evidence_capture_busy", "A previous front-camera evidence capture is still completing")
-            onComplete?.invoke()
+            completeWithoutCapture()
             return
         }
 
         val manager = app.getSystemService(CameraManager::class.java) ?: run {
             inFlight.set(false)
             recordFailure(app, "camera_evidence_camera_service_missing", "Android did not expose the camera system service")
-            onComplete?.invoke()
+            completeWithoutCapture()
             return
         }
         // If the device exposes multiple front cameras, choose the one with
@@ -185,7 +185,7 @@ internal object CameraEvidenceCapture {
         if (cameraId == null) {
             inFlight.set(false)
             recordFailure(app, "camera_evidence_front_camera_unavailable", "No front-facing camera was reported by Android")
-            onComplete?.invoke()
+            completeWithoutCapture()
             return
         }
 
@@ -193,7 +193,7 @@ internal object CameraEvidenceCapture {
         if (characteristics == null) {
             inFlight.set(false)
             recordFailure(app, "camera_evidence_characteristics_unavailable", "Android did not return front-camera characteristics")
-            onComplete?.invoke()
+            completeWithoutCapture()
             return
         }
         val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
@@ -204,7 +204,7 @@ internal object CameraEvidenceCapture {
         if (size == null) {
             inFlight.set(false)
             recordFailure(app, "camera_evidence_jpeg_unavailable", "Front camera does not expose a JPEG output size")
-            onComplete?.invoke()
+            completeWithoutCapture()
             return
         }
 
