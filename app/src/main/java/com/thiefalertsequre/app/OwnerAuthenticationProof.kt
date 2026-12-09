@@ -19,21 +19,14 @@ internal class OwnerAuthenticationProof private constructor(
                 issuedElapsedRealtimeMs, nowElapsedRealtimeMs, issuedBootCount, currentBootCount
             )
         ) return false
-        return when (source) {
-            SOURCE_BIOMETRIC -> biometricMacProof?.size == 32
-            SOURCE_DEVICE_CREDENTIAL -> biometricMacProof == null
-            else -> false
-        }
+        return OwnerAuthenticationProofPolicy.isValidProofSource(source, biometricMacProof?.size)
     }
 
     companion object {
-        private const val SOURCE_BIOMETRIC = "biometric_keystore"
-        private const val SOURCE_DEVICE_CREDENTIAL = "android_device_credential"
-
         fun fromBiometricKeystoreProof(context: Context, proof: ByteArray): OwnerAuthenticationProof? {
             if (proof.size != 32) return null
             return OwnerAuthenticationProof(
-                SOURCE_BIOMETRIC,
+                OwnerAuthenticationProofPolicy.SOURCE_BIOMETRIC,
                 ProtectionClock.elapsedRealtime(),
                 ProtectionClock.bootCount(context),
                 proof.copyOf()
@@ -53,9 +46,17 @@ internal class OwnerAuthenticationProof private constructor(
             return deviceCredential(context)
         }
 
+        fun fromKeyguardDismissSuccess(context: Context): OwnerAuthenticationProof =
+            OwnerAuthenticationProof(
+                OwnerAuthenticationProofPolicy.SOURCE_KEYGUARD_DISMISS_SUCCESS,
+                ProtectionClock.elapsedRealtime(),
+                ProtectionClock.bootCount(context),
+                null
+            )
+
         private fun deviceCredential(context: Context): OwnerAuthenticationProof =
             OwnerAuthenticationProof(
-                SOURCE_DEVICE_CREDENTIAL,
+                OwnerAuthenticationProofPolicy.SOURCE_DEVICE_CREDENTIAL,
                 ProtectionClock.elapsedRealtime(),
                 ProtectionClock.bootCount(context),
                 null
@@ -65,6 +66,15 @@ internal class OwnerAuthenticationProof private constructor(
 
 internal object OwnerAuthenticationProofPolicy {
     const val MAX_AGE_MS = 30_000L
+    const val SOURCE_BIOMETRIC = "biometric_keystore"
+    const val SOURCE_DEVICE_CREDENTIAL = "android_device_credential"
+    const val SOURCE_KEYGUARD_DISMISS_SUCCESS = "android_keyguard_dismiss_success"
+
+    fun isValidProofSource(source: String, biometricMacProofSize: Int?): Boolean = when (source) {
+        SOURCE_BIOMETRIC -> biometricMacProofSize == 32
+        SOURCE_DEVICE_CREDENTIAL, SOURCE_KEYGUARD_DISMISS_SUCCESS -> biometricMacProofSize == null
+        else -> false
+    }
 
     fun isFresh(
         issuedElapsedRealtimeMs: Long,
