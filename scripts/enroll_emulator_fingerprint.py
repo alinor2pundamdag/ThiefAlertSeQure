@@ -90,7 +90,7 @@ def main() -> None:
             time.sleep(0.5)
             continue
 
-        if root is not None and tap_node(root, ("i agree", "agree", "next", "continue", "use pin", "use pattern", "use password", "confirm")):
+        if root is not None and tap_node(root, ("more", "i agree", "agree", "next", "continue", "use pin", "use pattern", "use password", "confirm")):
             time.sleep(0.8)
             continue
 
