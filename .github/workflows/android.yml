@@ -105,12 +105,14 @@ jobs:
           set -euo pipefail
           AUDIT_DIR="$RUNNER_TEMP/dependency-audit"
           mkdir -p "$AUDIT_DIR"
-          ./gradlew :app:dependencies --configuration debugRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/debug-runtime.txt"
-          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/release-runtime.txt"
+          ./gradlew --write-verification-metadata sha256 :app:dependencies --configuration debugRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/debug-runtime.txt"
+          ./gradlew --write-verification-metadata sha256 :app:dependencies --configuration releaseRuntimeClasspath --write-locks --no-daemon --console=plain > "$AUDIT_DIR/release-runtime.txt"
           test -s "$AUDIT_DIR/debug-runtime.txt"
           test -s "$AUDIT_DIR/release-runtime.txt"
           test -s app/gradle.lockfile
+          test -s gradle/verification-metadata.xml
           cp app/gradle.lockfile "$AUDIT_DIR/gradle.lockfile"
+          cp gradle/verification-metadata.xml "$AUDIT_DIR/verification-metadata.xml"
 
           OSV_VERSION="v2.7.1"
           OSV_SHA256="fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
@@ -442,5 +444,7 @@ jobs:
             ${{ runner.temp }}/dependency-audit/osv-scanner
             ${{ runner.temp }}/dependency-audit/gradle.lockfile
             app/gradle.lockfile
+            gradle/verification-metadata.xml
+            ${{ runner.temp }}/dependency-audit/verification-metadata.xml
           if-no-files-found: warn
           retention-days: 14
