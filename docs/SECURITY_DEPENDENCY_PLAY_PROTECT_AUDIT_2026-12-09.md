@@ -10,12 +10,12 @@
 | Manifest/component exposure | Source-reviewed | Merged manifest from a successful debug/release build |
 | Authentication and local encryption | Source-reviewed | Runtime and physical-device validation |
 | Updater and installer | Source-reviewed | Extract and verify the signer of the actual APK binary |
-| Direct dependency inventory | Identified | Resolve and review generated debug/release lockfiles |
-| Transitive CVE/SBOM scan | **IN PROGRESS** | CI now generates Gradle locks + verification metadata, OSV vulnerability JSON, and CycloneDX 1.6 SBOM; results pending |
+| Direct dependency inventory | **GENERATED + REVIEWED** | Commit the CI-generated lock and verification metadata files; rerun CI after commit |
+| Transitive CVE/SBOM scan | **CURRENT-HEAD SCAN COMPLETE** | 0 runtime advisories; 53 advisories across 38 build/test/metadata-only package versions; commit reviewed lock/verification files |
 | Play Protect root cause | **NOT VERIFIED** | Exact warning text + exact APK hash/signer required |
-| Current-head build/tests/lint/CodeQL | **IN PROGRESS** | Current-head Actions run is executing; no pass is claimed until all jobs complete |
+| Current-head build/tests/lint/CodeQL | **PASSED** | Android build/tests/lint and CodeQL succeeded on commit `fa253c3`; rerun after audit-file/lockfile commits |
 | Android/OEM compatibility | Source matrix + unit tests updated | Owner physical-device campaign still required; GitHub emulator is disabled |
-| Release readiness | **BLOCKED** | No current-head APK verification or owner acceptance; no merge/release authorized |
+| Release readiness | **BLOCKED** | CI verified minified unsigned release build and separate debug-test APK signer; permanent production signing and owner physical-device acceptance remain open |
 
 ## Manifest and component security
 
@@ -68,7 +68,7 @@ Reviewed `AppUpdatePolicy.kt`, `AppUpdateManager.kt`, `SettingsActivity.kt`, and
 - Release signing material is referenced through GitHub Actions secrets; secret values are not hardcoded in the inspected source.
 - Release builds enable minification/resource shrinking; debug builds use a separate `.v114test` application ID suffix.
 
-**Not verified:** the pinned signer digest has not been independently compared with the certificate extracted from the actual v1.1.3 APK binary in this session.
+**Current-head CI evidence:** the minified release APK passed ZIP/manifest integrity and package/version checks (`com.thiefalertsequre.app`, versionCode `6`, versionName `1.1.4_Developer_Alinor`). It is unsigned because permanent owner signing credentials are not configured. The separately uploaded debug-test APK (`com.thiefalertsequre.app.v114test`, `1.1.4-test`) passed APK Signature Scheme v2 verification against the cached CI debug keystore. This does not verify the permanent production signer or replace verification of the actual production APK binary.
 
 ## Play Protect assessment
 
@@ -109,11 +109,11 @@ Versions read from root Gradle files, wrapper properties, and `app/build.gradle.
 
 ### Dependency audit gaps
 
-- Gradle dependency locking is enabled for app configurations. Android CI and release preflight now resolve debug/release runtime graphs with `--write-locks` and `--write-verification-metadata sha256`, producing `app/gradle.lockfile` and `gradle/verification-metadata.xml`. These generated files are not yet committed; retrieve and review the current-head CI artifact before committing.
+- Gradle dependency locking is enabled for app configurations. The current-head CI artifact contains generated `app/gradle.lockfile` (62,840 bytes) and `gradle/verification-metadata.xml` (192,026 bytes); both copies match the uploaded CI outputs by SHA-256. They have been reviewed for generation and are not yet committed to the PR branch.
 - Android CI and release preflight now statically enforce exact plugin/direct dependency versions, the Gradle wrapper SHA-256 and URL validation, approved repositories, and rejection of dynamic versions, `mavenLocal()`, `jcenter()`, and cleartext Maven URLs. This does not resolve or scan transitive dependencies.
-- Android CI and release preflight now run OSV-Scanner v2.7.1 using a checksum-pinned Linux binary (`fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8`), produce a JSON vulnerability report and CycloneDX 1.6 SBOM, and upload the lock/verification metadata and scan outputs. The current-head scan result remains **PENDING** until the workflow completes.
-- No transitive vulnerability result is claimed yet; a successful current-head scan and review of the generated reports are still required.
-- Android CI and release preflight now include a high-confidence hardcoded-secret pattern scan over tracked text files. This is not a scan of Git history or a replacement for provider-side secret scanning, and no current-head run has executed it yet.
+- Android CI ran OSV-Scanner v2.7.1 using a checksum-pinned Linux binary (`fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8`), and generated JSON vulnerability reports plus CycloneDX 1.6 SBOMs. Current-head result: **0 runtime vulnerable package versions / 0 runtime advisories**. The full scan reports **38 vulnerable package versions / 53 unique advisories**, all scoped to build/test-only or verification-metadata-only configurations; the scanner's full-scan exit code is 1 because those non-runtime findings remain. No runtime-scope mismatch or unmapped full-scan finding was reported.
+- The current-head license inventory contains 419 records: 345 declared, 61 inherited from parent POMs, and 13 without declared license metadata. All 13 missing-license records are non-runtime (verification-metadata-only or Android test-platform metadata). This is a metadata gap to track, not evidence of runtime license violation. The dependency SBOM and complete advisory records remain available in the CI artifact.
+- Android CI's high-confidence hardcoded-secret pattern scan over tracked text files passed on the current head. This is not a scan of Git history or a replacement for provider-side secret scanning.
 - Dependabot is configured for weekly Gradle and GitHub Actions updates.
 - CodeQL is configured for Java/Kotlin and GitHub Actions with the security-extended query suite; it is not a dependency CVE scanner.
 - A targeted source/API inventory across all 101 Kotlin app source files found `HttpURLConnection` only in `AppUpdateManager.kt`; the updater uses HTTPS, GitHub host allowlisting, hash verification, and signer pinning. The only WebView is the bundled FSAA page with JavaScript and network loads disabled. The scan found no app `AccessibilityService`, overlay, SMS, microphone recording, broad package-query, dynamic class-loader, or ad/analytics SDK usage. This is a source-pattern inventory, not proof that every transitive dependency is harmless.
@@ -157,11 +157,11 @@ Versions read from root Gradle files, wrapper properties, and `app/build.gradle.
 
 ## Acceptance gates still open
 
-1. Run JVM tests, lint, debug/release assembly, release identity, navigation/manifest/security contract checks on the latest PR head.
-2. Complete current-head Gradle lock/verification metadata generation, OSV scan, CycloneDX SBOM, review every direct/transitive dependency and license, and commit the verified lock/metadata artifacts.
-3. Verify actual APK certificate, package ID, version code/name, SHA-256, merged manifest, and APK contents.
-4. Obtain exact Play Protect warning text/screenshot and correlate it with the APK hash/signer.
-5. Owner physical-device test: app-requested and externally observed Android Keyguard unlock, biometric/device-credential paths, failed-auth camera evidence, FSAA HTML/max brightness, immediate audio/flash/haptics, lock behavior, permission revocation, reboot, and representative OEM families.
+1. **CI verification — PASSED** on commit `fa253c3ba4903029744784651fd5a764e6a5123d`: JVM tests, lint, debug/release assembly, minified release package/version metadata, debug-test APK package/version/signer verification, navigation/manifest/security contracts, and CodeQL.
+2. **Commit generated dependency controls:** add the reviewed `app/gradle.lockfile` and `gradle/verification-metadata.xml` from the current-head CI artifact, then rerun CI. The generated dependency scan and SBOM have been reviewed; 0 runtime CVEs were reported, with 38 build/test/metadata-only vulnerable package versions across 53 advisories retained for scoped review.
+3. **Permanent production signing:** owner signing credentials are not configured in CI. The minified production-release APK is therefore unsigned; only the separate debug-test APK signer was verified. Configure the owner's permanent release signing through GitHub Actions secrets when authorized, then verify the signed production APK certificate, package ID, version, SHA-256, merged manifest, and contents.
+4. **Play Protect:** owner supplies the exact warning text/screenshot and the corresponding APK hash/signer so the warning can be assessed. Play Protect verdict itself cannot be queried by the app.
+5. **Owner physical-device acceptance:** app-requested and externally observed Android Keyguard unlock, biometric/device-credential paths, failed-auth camera evidence, FSAA HTML/max brightness, immediate audio/flash/haptics, lock behavior, permission revocation, reboot, and representative OEM families. No GitHub emulator is used.
 6. Owner acceptance before any merge, tag, or production release.
 
-**No Android 16 emulator is part of this plan. No current-head build, binary signature verification, physical-device test, or release is claimed complete.**
+**No Android 16 emulator is part of this plan. Current-head CI and CodeQL passed. The minified production-release build was verified but remains unsigned; only the separate debug-test APK signer was verified. Physical-device testing and owner acceptance remain open. No merge or production release is authorized.**
