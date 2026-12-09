@@ -51,6 +51,7 @@ if missing_declarations:
 if missing_sources:
     errors.append("Manifest Activities missing Kotlin classes: " + ", ".join(missing_sources))
 
+settings_activity = (APP / "SettingsActivity.kt").read_text(encoding="utf-8")
 theme_activity = (APP / "ThemeActivity.kt").read_text(encoding="utf-8")
 for required in (
     "LIVE APP PREVIEW", "SETTINGS", "PROTECTION READINESS",
@@ -61,8 +62,8 @@ for required in (
         errors.append("ThemeActivity missing required preview/inset contract: " + required)
 
 if (
-    'action("My Permissions • runtime and special access")' in settings_activity
-    or settings_activity.count('addSystemSettingAction("Open My Permissions"') != 1
+    settings_activity.count('addSystemSettingAction("Open My Permissions"') != 1
+    or 'val permissionsHeading = text("ANDROID PERMISSIONS & SPECIAL ACCESS"' not in settings_activity
 ):
     errors.append("Settings must expose exactly one My Permissions action in its dedicated Android access section")
 
