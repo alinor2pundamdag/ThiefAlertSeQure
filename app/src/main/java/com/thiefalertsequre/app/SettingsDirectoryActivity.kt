@@ -37,7 +37,7 @@ class SettingsDirectoryActivity : FragmentActivity() {
         Destination("Bluetooth center", "Trusted accessories and controller", "Device", "bluetooth"),
         Destination("Device intelligence", "Android, hardware and compatibility", "Device", "intelligence"),
         Destination("My Permissions", "Runtime permissions, special access and live status", "Device", "permissions"),
-        Destination("Background & DND", "Battery restrictions and Do Not Disturb", "Device", "settings", SettingsActivity.SECTION_BACKGROUND_SYSTEM),
+        Destination("Do Not Disturb", "Android alarm interruption and DND policy", "Device", "settings", SettingsActivity.SECTION_BACKGROUND_SYSTEM),
         Destination("Screen lock & admin", "Secure credential and optional device admin", "Device", "settings", SettingsActivity.SECTION_SECURITY),
         Destination("Alarm volume", "Android alarm stream and sound settings", "Device", "settings", SettingsActivity.SECTION_AUDIO),
         Destination("Official updates", "Manual release check and verification", "Device", "settings", SettingsActivity.SECTION_UPDATES),
