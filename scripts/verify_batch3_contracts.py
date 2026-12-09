@@ -13,6 +13,7 @@ theme = (APP / "ThemeStore.kt").read_text(encoding="utf-8")
 appearance = (APP / "AppearanceStudioStore.kt").read_text(encoding="utf-8")
 presentation = (APP / "AlarmPresentationSettings.kt").read_text(encoding="utf-8")
 presentation_policy = (APP / "AlarmPresentationPolicy.kt").read_text(encoding="utf-8")
+protection_engine = (APP / "ProtectionEngine.kt").read_text(encoding="utf-8")
 settings = (APP / "SettingsActivity.kt").read_text(encoding="utf-8")
 fsaa = (APP / "FsaaAlarmActivity.kt").read_text(encoding="utf-8")
 owner_auth = (APP / "OwnerAuthenticationCoordinator.kt").read_text(encoding="utf-8")
@@ -71,15 +72,18 @@ checks = {
         and "Automatic screen lock (Device Admin required)" not in settings.split("val alarmPresentationHeading", 1)[1].split("val soundsFlashHeading", 1)[0]
         and "Automatic screen lock (Device Admin required)" in settings.split('val securityHeading', 1)[1].split('val audioSettingsHeading', 1)[0]
         and "AUTOMATIC SCREEN LOCK:" not in settings.split("val alarmPresentationHeading", 1)[1].split("val soundsFlashHeading", 1)[0],
-    "alarm locks before re-posting notification so Android can launch FSAA over Keyguard":
-        alarm.index("lockDeviceIfAdminEnabled(alarmStartedAt)") < alarm.index("startForeground(NOTIFICATION_ID, notification())", alarm.index("lockDeviceIfAdminEnabled(alarmStartedAt)"))
-        and "optional device lock requested before the FSAA notification refresh" in alarm,
     "FSAA presentation is suppressed when the owner disables it":
         "AlarmPresentationSettings.isFsaaEnabled(this)" in alarm
         and "AlarmPresentationSettings.isFsaaEnabled(this)" in fsaa,
-    "FSAA HTML is launched full-screen at the shared ten-second deadline and outputs share that deadline":
-        "ALARM_START_COUNTDOWN_MS = 10_000L" in presentation_policy
-        and "remainingOutputDelayMs(state)" in alarm
+    "ProtectionEngine owns the only ten-second countdown; alarm outputs have no second delay":
+        "const val COUNTDOWN_MS = 10_000L" in protection_engine
+        and "remainingOutputDelayMs" not in alarm
+        and "remainingCountdownMs" not in alarm
+        and "ALARM_START_COUNTDOWN_MS" not in presentation_policy
+        and "KEY_PRESENTATION_START_AT_EPOCH_MS" not in alarm
+        and "startAlarmOutputsImmediately()" in alarm
+        and "notify(FSAA_NOTIFICATION_ID, notification(launchFsaa = true))" in alarm
+        and alarm.index("lockDeviceIfAdminEnabled(alarmStartedAt)") < alarm.index("startAlarmOutputsImmediately()", alarm.index("lockDeviceIfAdminEnabled(alarmStartedAt)"))
         and "loadDataWithBaseURL(" in fsaa
         and "FLAG_KEEP_SCREEN_ON" in fsaa
         and "FLAG_FULLSCREEN" in fsaa
