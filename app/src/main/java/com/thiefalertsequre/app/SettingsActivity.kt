@@ -187,21 +187,7 @@ class SettingsActivity : FragmentActivity() {
         root.addView(action("Check for official updates") { checkForOfficialUpdate() })
         root.addView(space(22))
 
-        val backgroundHeading = text("MANUFACTURER BACKGROUND PROTECTION", 11f, R.color.tas_primary, true)
-        sectionAnchors[SECTION_BACKGROUND] = backgroundHeading
-        root.addView(backgroundHeading)
-        root.addView(space(8))
-        root.addView(text(
-            "OEM auto-start, background execution, and battery-optimization controls are centralized in My Permissions with manufacturer-specific guidance and a single Android Settings destination.",
-            13f, R.color.tas_muted
-        ))
-        root.addView(space(8))
-        addSystemSettingAction("Open My Permissions • background reliability", "OEM and battery controls",
-            AndroidDeviceCompatibility.backgroundSettingsGuide(Build.MANUFACTURER, Build.BRAND)) {
-            startActivity(Intent(this, MyPermissionsActivity::class.java))
-        }
-        root.addView(space(22))
-
+        sectionAnchors[SECTION_BACKGROUND] = permissionsHeading
         val alarmPresentationHeading = text("ALARM PRESENTATION", 11f, R.color.tas_primary, true)
         sectionAnchors[SECTION_ALARM_DISPLAY] = alarmPresentationHeading
         root.addView(alarmPresentationHeading)
