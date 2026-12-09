@@ -201,26 +201,29 @@ class AlarmService : Service() {
         }
         if (hasAnyEnabledAlarmOutput()) acquireActiveAlarmWakeLock() else releaseActiveAlarmWakeLock()
 
-        if (AlarmPresentationSettings.isFsaaEnabled(this) &&
-            fsaaIntentPublishedForAlarmAt != state.changedAtEpochMs
-        ) {
-            // Post a distinct full-screen notification immediately after the
-            // optional Keyguard lock request. Android may decline the full-screen
-            // launch; that must never delay or suppress the other alarm outputs.
-            runCatching {
-                getSystemService(NotificationManager::class.java)
-                    .notify(FSAA_NOTIFICATION_ID, notification(launchFsaa = true))
-                fsaaIntentPublishedForAlarmAt = state.changedAtEpochMs
-                LocalTamperHistory.record(
-                    this, "fsaa_full_screen_notification_published",
-                    "Full-screen alarm notification posted immediately at alarm activation"
-                )
-            }.onFailure {
-                LocalTamperHistory.record(
-                    this, "fsaa_full_screen_notification_failed",
-                    it.javaClass.simpleName + ": " + it.message
-                )
+        if (AlarmPresentationSettings.isFsaaEnabled(this)) {
+            if (fsaaIntentPublishedForAlarmAt != state.changedAtEpochMs) {
+                // Post a distinct full-screen notification immediately after the
+                // optional Keyguard lock request. Android may decline the launch;
+                // that must never delay or suppress the other alarm outputs.
+                runCatching {
+                    getSystemService(NotificationManager::class.java)
+                        .notify(FSAA_NOTIFICATION_ID, notification(launchFsaa = true))
+                    fsaaIntentPublishedForAlarmAt = state.changedAtEpochMs
+                    LocalTamperHistory.record(
+                        this, "fsaa_full_screen_notification_published",
+                        "Full-screen alarm notification posted immediately at alarm activation"
+                    )
+                }.onFailure {
+                    LocalTamperHistory.record(
+                        this, "fsaa_full_screen_notification_failed",
+                        it.javaClass.simpleName + ": " + it.message
+                    )
+                }
             }
+        } else {
+            getSystemService(NotificationManager::class.java).cancel(FSAA_NOTIFICATION_ID)
+            fsaaIntentPublishedForAlarmAt = 0L
         }
         syncPrimaryAlarm()
         syncAlarmFlash()
