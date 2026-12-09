@@ -10,6 +10,7 @@ release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
 required = [
     "verify_no_emulator_workflow.py",
     "verify_no_hardcoded_secrets.py",
+    "verify_dependency_policy.py",
     "verify_ranging_privacy.py",
     "verify_evidence_privacy.py",
     "verify_local_history_storage.py",
