@@ -39,7 +39,7 @@ class SettingsDirectoryActivity : FragmentActivity() {
         Destination("Device intelligence", "Android, hardware and compatibility", "Device", "intelligence"),
         Destination("Notifications & channels", "App permission and alarm notification channel", "Device", "settings", SettingsActivity.SECTION_NOTIFICATIONS),
         Destination("Alarm scheduling", "Exact alarm and full-screen system access", "Device", "settings", SettingsActivity.SECTION_ALARM_ACCESS),
-        Destination("App permissions", "Review Android permissions and app information", "Device", "settings", SettingsActivity.SECTION_APP_PERMISSIONS),
+        Destination("My Permissions", "Runtime permissions, special access and live status", "Device", "permissions"),
         Destination("Background & DND", "Battery restrictions and Do Not Disturb", "Device", "settings", SettingsActivity.SECTION_BACKGROUND_SYSTEM),
         Destination("Screen lock & admin", "Secure credential and optional device admin", "Device", "settings", SettingsActivity.SECTION_SECURITY),
         Destination("Alarm volume", "Android alarm stream and sound settings", "Device", "settings", SettingsActivity.SECTION_AUDIO),
@@ -238,6 +238,7 @@ class SettingsDirectoryActivity : FragmentActivity() {
         val intent = when (entry.target) {
             "settings" -> Intent(this, SettingsActivity::class.java)
                 .putExtra(SettingsActivity.EXTRA_SECTION, entry.section)
+            "permissions" -> Intent(this, MyPermissionsActivity::class.java)
             "bluetooth" -> Intent(this, BluetoothCenterActivity::class.java)
             "intelligence" -> Intent(this, DeviceIntelligenceActivity::class.java)
             "themes" -> Intent(this, ThemeActivity::class.java)
