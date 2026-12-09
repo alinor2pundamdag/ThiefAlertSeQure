@@ -229,7 +229,7 @@ class AlarmService : Service() {
         syncVolumeEnforcement()
         LocalTamperHistory.record(
             this, "fsaa_alarm_outputs_started",
-            "Enabled alarm audio, CFA flash, and haptics started immediately at alarm activation"
+            "All owner-enabled FSAA, primary/secondary audio, CFA flash, and haptic outputs were synchronized immediately; disabled outputs remained off"
         )
     }
 
