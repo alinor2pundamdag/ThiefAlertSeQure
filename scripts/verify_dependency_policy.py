@@ -61,6 +61,8 @@ for workflow_name in (".github/workflows/android.yml", ".github/workflows/releas
         "--write-locks" not in workflow
         or "app/gradle.lockfile" not in workflow
         or "--write-verification-metadata sha256" not in workflow
+        or "testDebugRuntimeClasspath" not in workflow
+        or "androidTestRuntimeClasspath" not in workflow
         or "gradle/verification-metadata.xml" not in workflow
     ):
         errors.append(f"{workflow_name} must generate and preserve resolved Gradle locks and artifact verification metadata")
