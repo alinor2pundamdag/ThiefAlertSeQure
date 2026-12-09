@@ -185,12 +185,13 @@ class MyPermissionsActivity : FragmentActivity() {
         }
 
         val current = pending.first()
-        val number = currentIndex(skipped) + 1
         val title = wizardTitle(current)
         root.addView(card(palette) {
             addView(text("FIRST-RUN ACCESS WIZARD", 11f, palette.primary, true))
             addView(space(5))
-            addView(text("Step $number • $title", 17f, palette.text, true))
+            addView(text("Next required step • $title", 17f, palette.text, true))
+            addView(space(5))
+            addView(text("${pending.size} required access step(s) remaining.", 11f, palette.primary, true))
             addView(space(5))
             addView(text(wizardExplanation(current), 13f, palette.muted))
             addView(space(9))
@@ -237,11 +238,6 @@ class MyPermissionsActivity : FragmentActivity() {
             skipped = skipped
         )
         return ordered
-    }
-
-    private fun currentIndex(skipped: Set<String>): Int {
-        val all = listOf("notifications", "exact", "fullscreen", "secure_lock", "admin", "camera", "bluetooth")
-        return all.count { id -> isStepSatisfied(id) || id in skipped }
     }
 
     private fun isStepSatisfied(id: String): Boolean = when (id) {
