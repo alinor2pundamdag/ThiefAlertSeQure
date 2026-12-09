@@ -111,6 +111,12 @@ checks = {
         and "setOnlyAlertOnce(!launchFsaa)" in alarm
         and ".setSilent(launchFsaa)" not in alarm
         and "fsaa_full_screen_intent_preflight" in alarm
+        and "scheduleFsaaLaunchWatchdog(state.changedAtEpochMs)" in alarm
+        and "fsaa_activity_launch_not_observed" in alarm
+        and "if (!keyguardLocked && displayInteractive) return@postDelayed" in alarm
+        and "fsaa_html_page_loaded" in fsaa
+        and "fsaa_html_load_failed" in fsaa
+        and "fsaa_html_load_requested" in fsaa
         and "sendBroadcast(" in alarm
         and "FsaaAlarmActivity.ACTION_DISABLE_PRESENTATION" in alarm
         and "ACTION_DISABLE_PRESENTATION" in fsaa
