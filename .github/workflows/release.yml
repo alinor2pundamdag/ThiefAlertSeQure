@@ -209,6 +209,13 @@ jobs:
             --format cyclonedx-1-6 --output-file "$AUDIT_DIR/dependency-sbom.cdx.json" app || SBOM_STATUS=$?
           test -s "$AUDIT_DIR/osv-vulnerabilities.json"
           test -s "$AUDIT_DIR/dependency-sbom.cdx.json"
+          LICENSE_STATUS=0
+          "$AUDIT_DIR/osv-scanner" --licenses . > "$AUDIT_DIR/dependency-licenses.txt" || LICENSE_STATUS=$?
+          test -s "$AUDIT_DIR/dependency-licenses.txt"
+          if [[ "$LICENSE_STATUS" -ne 0 ]]; then
+            echo "::error::OSV-Scanner could not generate the dependency license summary."
+            exit "$LICENSE_STATUS"
+          fi
           if [[ "$VULN_STATUS" -ne 0 ]]; then
             echo "::error::OSV-Scanner found vulnerabilities or could not complete; inspect the JSON report artifact."
             exit "$VULN_STATUS"
