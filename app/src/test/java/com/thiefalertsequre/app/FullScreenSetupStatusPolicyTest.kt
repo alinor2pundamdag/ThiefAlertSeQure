@@ -8,16 +8,22 @@ class FullScreenSetupStatusPolicyTest {
     @Test fun preAndroid14HasNoSeparateFullScreenAccessGate() {
         val item = FullScreenSetupStatusPolicy.evaluate(33, false)
         assertEquals(SetupState.VERIFIED, item.state)
-        assertTrue(item.detail.contains("fixed ON"))
+        assertTrue(item.detail.contains("no separate full-screen access gate"))
     }
 
-    @Test fun Android14AndLaterWithAccessIsVerified() {
-        assertEquals(SetupState.VERIFIED, FullScreenSetupStatusPolicy.evaluate(34, true).state)
+    @Test fun Android14AndLaterWithAccessIsVerifiedWhenFsaaIsEnabled() {
+        assertEquals(SetupState.VERIFIED, FullScreenSetupStatusPolicy.evaluate(34, true, true).state)
     }
 
-    @Test fun fixedFsaaWithoutAndroidAccessRequiresActionAndKeepsNotificationFallback() {
-        val item = FullScreenSetupStatusPolicy.evaluate(34, false)
+    @Test fun deniedAccessRequiresActionOnlyWhenFsaaIsEnabled() {
+        val item = FullScreenSetupStatusPolicy.evaluate(34, false, true)
         assertEquals(SetupState.ACTION_REQUIRED, item.state)
-        assertTrue(item.detail.contains("ongoing alarm notification and alarm outputs remain the fallback"))
+        assertTrue(item.detail.contains("ongoing alarm notification and enabled alarm outputs remain the fallback"))
+    }
+
+    @Test fun fsaaOffDoesNotDemandFullScreenPermission() {
+        val item = FullScreenSetupStatusPolicy.evaluate(34, false, false)
+        assertEquals(SetupState.NEUTRAL, item.state)
+        assertTrue(item.detail.contains("not required"))
     }
 }
