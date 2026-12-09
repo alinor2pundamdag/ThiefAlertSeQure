@@ -28,8 +28,13 @@ internal object PermissionChangeMonitor {
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         }
         if (Build.VERSION.SDK_INT >= 31) {
-            current["bluetooth_connect"] =
+            val bluetoothConnectGranted =
                 context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+            current["bluetooth_connect"] = bluetoothConnectGranted
+            if (bluetoothConnectGranted) {
+                current["bluetooth_radio_enabled"] =
+                    runCatching { android.bluetooth.BluetoothAdapter.getDefaultAdapter()?.isEnabled ?: false }.getOrDefault(false)
+            }
             current["exact_alarms"] =
                 runCatching { context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms() }.getOrDefault(false)
         }
@@ -43,10 +48,6 @@ internal object PermissionChangeMonitor {
             context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         current["camera_permission"] =
             context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        current["location_coarse_permission"] =
-            context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        current["location_fine_permission"] =
-            context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (Build.VERSION.SDK_INT >= 28) {
             current["location_services_enabled"] =
                 runCatching { context.getSystemService(LocationManager::class.java).isLocationEnabled }.getOrDefault(false)
@@ -64,6 +65,12 @@ internal object PermissionChangeMonitor {
         }
         current["notifications_enabled"] =
             runCatching { NotificationManagerCompat.from(context).areNotificationsEnabled() }.getOrDefault(false)
+        runCatching {
+            context.getSystemService(NotificationManager::class.java)
+                .getNotificationChannel(AlarmService.CHANNEL_ID)?.let { channel ->
+                    current["alarm_channel_high"] = channel.importance >= NotificationManager.IMPORTANCE_HIGH
+                }
+        }
         if (Build.VERSION.SDK_INT >= 23) {
             current["battery_optimization_exemption"] =
                 runCatching { context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName) }
