@@ -117,7 +117,8 @@ checks = {
         "KEY_PRIMARY_ENABLED" in sound_store
         and "fun isAlarmSoundEnabled(context: Context)" in sound_store
         and "fun setAlarmSoundEnabled(context: Context, enabled: Boolean)" in sound_store
-        and settings_activity.count("Main alarm sound: ${if (primarySoundEnabled) \"ON\" else \"OFF\"}") == 1
+        and settings_activity.count("contentDescription = \"Main alarm sound ON/OFF\"") == 1
+        and "text = \"Main alarm sound\"" in settings_activity
         and "syncPrimaryAlarm()" in alarm
         and "if (!AlarmSoundStore.isAlarmSoundEnabled(this)" in alarm,
     "alarm audio volume enforcement respects independent sound toggles":
