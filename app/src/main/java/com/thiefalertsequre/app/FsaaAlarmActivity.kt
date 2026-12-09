@@ -107,6 +107,9 @@ class FsaaAlarmActivity : Activity() {
             return
         }
         applyAlarmPresentationWindow()
+        if (CameraEvidenceCapture.hasPendingFailedAuthentication(this)) {
+            CameraEvidenceCapture.capturePendingFailedAuthentication(this) {}
+        }
         if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
             keyguardObserved = true
         }
@@ -151,6 +154,9 @@ class FsaaAlarmActivity : Activity() {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus || authHandoffStarted || !isAlarmActive()) return
         applyAlarmPresentationWindow()
+        if (CameraEvidenceCapture.hasPendingFailedAuthentication(this)) {
+            CameraEvidenceCapture.capturePendingFailedAuthentication(this) {}
+        }
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (keyguard.isKeyguardLocked) {
             keyguardObserved = true
