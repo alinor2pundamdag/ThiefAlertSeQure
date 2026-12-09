@@ -110,7 +110,10 @@ checks = {
         and "if (saved)" in camera_capture
         and "camera_evidence_pending_failure_retained" in camera_capture
         and "if (!saved) queueFailedAuthenticationCapture" in camera_capture
-        and camera_capture.index("if (saved)") < camera_capture.index("remove(KEY_PENDING_FAILURE_SOURCE)", camera_capture.index("if (saved)")),
+        and camera_capture.index("if (saved)") < camera_capture.index("remove(KEY_PENDING_FAILURE_SOURCE)", camera_capture.index("if (saved)"))
+        and "fun completeWithoutCapture()" in camera_capture
+        and "runCatching { onComplete?.invoke() }" in camera_capture
+        and "runCatching { completeWithoutCapture() }" not in camera_capture,
     "encrypted evidence metadata queue does not silently discard rejected writes":
         "ThreadPoolExecutor.AbortPolicy()" in evidence_vault
         and "droppedAsyncWriteCount()" in evidence_vault
