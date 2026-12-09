@@ -87,8 +87,11 @@ class FsaaAlarmActivity : Activity() {
             finish()
             return
         }
+        val alarmStartedAt = ProtectionStore(this).read().changedAtEpochMs
         getSharedPreferences(DIAGNOSTICS_PREFS, MODE_PRIVATE).edit()
-            .putLong(KEY_LAST_LAUNCH_ALARM_AT, ProtectionStore(this).read().changedAtEpochMs)
+            .putLong(KEY_LAST_LAUNCH_ALARM_AT, alarmStartedAt)
+            .remove(KEY_LAST_HTML_LOADED_ALARM_AT)
+            .remove(KEY_LAST_HTML_LOAD_FAILED_ALARM_AT)
             .commit()
         ContextCompat.registerReceiver(
             this,
@@ -120,6 +123,10 @@ class FsaaAlarmActivity : Activity() {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
+                    getSharedPreferences(DIAGNOSTICS_PREFS, MODE_PRIVATE).edit()
+                        .putLong(KEY_LAST_HTML_LOADED_ALARM_AT, alarmStartedAt)
+                        .remove(KEY_LAST_HTML_LOAD_FAILED_ALARM_AT)
+                        .commit()
                     LocalTamperHistory.record(
                         this@FsaaAlarmActivity,
                         "fsaa_html_page_loaded",
@@ -134,6 +141,9 @@ class FsaaAlarmActivity : Activity() {
                 ) {
                     super.onReceivedError(view, request, error)
                     if (request?.isForMainFrame == true) {
+                        getSharedPreferences(DIAGNOSTICS_PREFS, MODE_PRIVATE).edit()
+                            .putLong(KEY_LAST_HTML_LOAD_FAILED_ALARM_AT, alarmStartedAt)
+                            .commit()
                         LocalTamperHistory.record(
                             this@FsaaAlarmActivity,
                             "fsaa_html_load_failed",
@@ -366,6 +376,11 @@ class FsaaAlarmActivity : Activity() {
         const val ACTION_DISABLE_PRESENTATION = "com.thiefalertsequre.action.DISABLE_FSAA_PRESENTATION"
         const val DIAGNOSTICS_PREFS = "fsaa_runtime_diagnostics_v1"
         const val KEY_LAST_LAUNCH_ALARM_AT = "last_activity_launch_alarm_at"
+        const val KEY_LAST_HTML_LOADED_ALARM_AT = "last_html_loaded_alarm_at"
+        const val KEY_LAST_HTML_LOAD_FAILED_ALARM_AT = "last_html_load_failed_alarm_at"
+        const val KEY_LAST_NOTIFICATION_POSTED_ALARM_AT = "last_notification_posted_alarm_at"
+        const val KEY_LAST_NOTIFICATION_FAILED_ALARM_AT = "last_notification_failed_alarm_at"
+        const val KEY_LAST_LAUNCH_NOT_OBSERVED_ALARM_AT = "last_launch_not_observed_alarm_at"
     }
 
     @Deprecated("Back cannot dismiss an active anti-theft alarm presentation")
