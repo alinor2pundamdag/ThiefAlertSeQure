@@ -218,12 +218,20 @@ class AlarmService : Service() {
                 runCatching {
                     startForeground(NOTIFICATION_ID, notification(launchFsaa = true))
                     fsaaIntentPublishedForAlarmAt = state.changedAtEpochMs
+                    getSharedPreferences(FsaaAlarmActivity.DIAGNOSTICS_PREFS, MODE_PRIVATE).edit()
+                        .putLong(FsaaAlarmActivity.KEY_LAST_NOTIFICATION_POSTED_ALARM_AT, state.changedAtEpochMs)
+                        .remove(FsaaAlarmActivity.KEY_LAST_NOTIFICATION_FAILED_ALARM_AT)
+                        .remove(FsaaAlarmActivity.KEY_LAST_LAUNCH_NOT_OBSERVED_ALARM_AT)
+                        .commit()
                     LocalTamperHistory.record(
                         this, "fsaa_full_screen_notification_published",
                         "Full-screen alarm notification posted immediately at alarm activation"
                     )
                     scheduleFsaaLaunchWatchdog(state.changedAtEpochMs)
                 }.onFailure {
+                    getSharedPreferences(FsaaAlarmActivity.DIAGNOSTICS_PREFS, MODE_PRIVATE).edit()
+                        .putLong(FsaaAlarmActivity.KEY_LAST_NOTIFICATION_FAILED_ALARM_AT, state.changedAtEpochMs)
+                        .commit()
                     LocalTamperHistory.record(
                         this, "fsaa_full_screen_notification_failed",
                         it.javaClass.simpleName + ": " + it.message
@@ -292,6 +300,9 @@ class AlarmService : Service() {
                 FsaaAlarmActivity.DIAGNOSTICS_PREFS, MODE_PRIVATE
             ).getLong(FsaaAlarmActivity.KEY_LAST_LAUNCH_ALARM_AT, 0L)
             if (observedAlarmAt != alarmStartedAt) {
+                getSharedPreferences(FsaaAlarmActivity.DIAGNOSTICS_PREFS, MODE_PRIVATE).edit()
+                    .putLong(FsaaAlarmActivity.KEY_LAST_LAUNCH_NOT_OBSERVED_ALARM_AT, alarmStartedAt)
+                    .commit()
                 val notificationManager = getSystemService(NotificationManager::class.java)
                 val fullScreenAccess = Build.VERSION.SDK_INT < 34 ||
                     runCatching { notificationManager.canUseFullScreenIntent() }.getOrDefault(false)
