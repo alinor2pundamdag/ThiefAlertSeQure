@@ -53,7 +53,7 @@ for coordinate in direct_dependencies:
     if any(token in version.lower() for token in ("+", "latest.", "[", "]", "(", ")", ",")):
         errors.append(f"Dynamic or ranged dependency version is forbidden: {coordinate}")
 
-if not re.search(r"dependencyLocking\\s*\\{[^}]*lockAllConfigurations\\(\\)", app_build, re.S):
+if not re.search(r"dependencyLocking\s*\{[^}]*lockAllConfigurations\(\)", app_build, re.S):
     errors.append("app/build.gradle.kts must lock resolved direct and transitive dependency configurations")
 for workflow_name in (".github/workflows/android.yml", ".github/workflows/release.yml"):
     workflow = read(ROOT / workflow_name)
