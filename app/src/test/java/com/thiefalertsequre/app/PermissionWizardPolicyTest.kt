@@ -1,4 +1,4 @@
-package com.thiefalertsequre.app
+package com.thiefalertsequre
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -20,7 +20,29 @@ class PermissionWizardPolicyTest {
         )
     }
 
-    @Test fun optionalFsaaAndDeviceAdminStepsAreNotForcedWhenFeaturesAreOff() {
+    @Test fun enabledOptionalFeaturesRequestOnlyTheirOwnPermissions() {
+        assertEquals(
+            listOf("camera", "bluetooth"),
+            PermissionWizardPolicy.requiredSteps(
+                notificationsGranted = true,
+                exactAlarmSupported = true,
+                exactAlarmGranted = true,
+                fullScreenAccessRequired = false,
+                fullScreenAccessGranted = false,
+                secureDeviceLockReady = true,
+                deviceAdminRequired = true,
+                deviceAdminActive = true,
+                cameraEvidenceEnabled = true,
+                cameraAvailable = true,
+                cameraPermissionGranted = false,
+                a2Enabled = true,
+                bluetoothConnectSupported = true,
+                bluetoothConnectGranted = false
+            )
+        )
+    }
+
+    @Test fun optionalFeaturesOffDoNotForceCameraOrBluetoothPermission() {
         assertEquals(
             listOf("notifications", "secure_lock"),
             PermissionWizardPolicy.requiredSteps(
@@ -31,7 +53,34 @@ class PermissionWizardPolicyTest {
                 fullScreenAccessGranted = false,
                 secureDeviceLockReady = false,
                 deviceAdminRequired = false,
-                deviceAdminActive = false
+                deviceAdminActive = false,
+                cameraEvidenceEnabled = false,
+                cameraPermissionGranted = false,
+                a2Enabled = false,
+                bluetoothConnectSupported = true,
+                bluetoothConnectGranted = false
+            )
+        )
+    }
+
+    @Test fun unsupportedOptionalHardwareDoesNotCreateWizardSteps() {
+        assertEquals(
+            emptyList<String>(),
+            PermissionWizardPolicy.requiredSteps(
+                notificationsGranted = true,
+                exactAlarmSupported = false,
+                exactAlarmGranted = false,
+                fullScreenAccessRequired = false,
+                fullScreenAccessGranted = false,
+                secureDeviceLockReady = true,
+                deviceAdminRequired = false,
+                deviceAdminActive = false,
+                cameraEvidenceEnabled = true,
+                cameraAvailable = false,
+                cameraPermissionGranted = false,
+                a2Enabled = true,
+                bluetoothConnectSupported = false,
+                bluetoothConnectGranted = false
             )
         )
     }
