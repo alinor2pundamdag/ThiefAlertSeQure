@@ -26,6 +26,8 @@ def parse_lockfile(path: Path):
         if not line or line.startswith("#") or "=" not in line:
             continue
         coordinate, config_text = line.split("=", 1)
+        if coordinate == "empty":
+            continue
         parts = coordinate.split(":")
         if len(parts) != 3 or not all(parts):
             raise ValueError(f"Unsupported Gradle lock coordinate: {coordinate}")
