@@ -117,7 +117,7 @@ case "$*" in
                 # failure, while preserving real settings-write failures as CI errors.
                 settings_write_output=""
                 if settings_write_output=$("$REAL_ADB" "$@" 2>&1); then
-                    [[ -z "$settings_write_output" ]] || printf '%s\\n' "$settings_write_output"
+                    [[ -z "$settings_write_output" ]] || printf '%s\n' "$settings_write_output"
                     exit 0
                 fi
                 if grep -Eiq "Can't find service: settings|Failure calling service settings|SettingsProvider.*(not ready|unavailable)" <<< "$settings_write_output"; then
@@ -125,7 +125,7 @@ case "$*" in
                     echo "::warning::Skipping optional emulator UI tuning because SettingsProvider became unavailable during the write. Instrumentation continues with default UI settings." >&2
                     exit 0
                 fi
-                printf '%s\\n' "$settings_write_output" >&2
+                printf '%s\n' "$settings_write_output" >&2
                 exit 1
             fi
             "$REAL_ADB" reconnect offline >/dev/null 2>&1 || true
