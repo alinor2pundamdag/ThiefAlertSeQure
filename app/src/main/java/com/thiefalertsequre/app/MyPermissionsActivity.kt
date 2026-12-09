@@ -218,7 +218,8 @@ class MyPermissionsActivity : FragmentActivity() {
         val secureLockReady = runCatching {
             getSystemService(KeyguardManager::class.java).isDeviceSecure
         }.getOrDefault(false)
-        val adminRequired = autoLockEnabled || cameraEvidenceEnabled
+        val cameraAvailable = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)
+        val adminRequired = autoLockEnabled || (cameraEvidenceEnabled && cameraAvailable)
         val adminActive = isDeviceAdminActive()
         val ordered = PermissionWizardPolicy.requiredSteps(
             notificationsGranted = notificationsGranted,
@@ -230,7 +231,7 @@ class MyPermissionsActivity : FragmentActivity() {
             deviceAdminRequired = adminRequired,
             deviceAdminActive = adminActive,
             cameraEvidenceEnabled = cameraEvidenceEnabled,
-            cameraAvailable = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT),
+            cameraAvailable = cameraAvailable,
             cameraPermissionGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
             a2Enabled = a2Enabled,
             bluetoothConnectSupported = Build.VERSION.SDK_INT >= 31 && bluetoothSupported,
@@ -247,7 +248,7 @@ class MyPermissionsActivity : FragmentActivity() {
         "fullscreen" -> Build.VERSION.SDK_INT < 34 || !fsaaEnabled ||
             runCatching { getSystemService(NotificationManager::class.java).canUseFullScreenIntent() }.getOrDefault(false)
         "secure_lock" -> runCatching { getSystemService(KeyguardManager::class.java).isDeviceSecure }.getOrDefault(false)
-        "admin" -> !(autoLockEnabled || cameraEvidenceEnabled) || isDeviceAdminActive()
+        "admin" -> !(autoLockEnabled || (cameraEvidenceEnabled && packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT))) || isDeviceAdminActive()
         "camera" -> !cameraEvidenceEnabled ||
             !packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT) ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -326,8 +327,8 @@ class MyPermissionsActivity : FragmentActivity() {
         }
         val adminStatus = when {
             admin -> "GRANTED"
-            autoLockEnabled || cameraEvidenceEnabled -> "DENIED — required by enabled feature"
-            else -> "NOT REQUIRED — automatic lock and failed device-PIN evidence are OFF"
+            autoLockEnabled || (cameraEvidenceEnabled && frontCamera) -> "DENIED — required by enabled feature"
+            else -> "NOT REQUIRED — automatic lock and available front-camera evidence are OFF"
         }
         val fullscreenStatus = when {
             !fullScreenSupported -> "NOT REQUIRED — no separate access gate on this Android version"
