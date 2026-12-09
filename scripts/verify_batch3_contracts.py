@@ -81,12 +81,16 @@ checks = {
         and "AlarmPresentationSettings.isFsaaEnabled(this)" in fsaa
         and "cancel(FSAA_NOTIFICATION_ID)" in alarm
         and "finish()" in fsaa.split("override fun onResume()", 1)[1].split("private fun applyAlarmPresentationWindow", 1)[0],
-    "successful native Keyguard dismissal disarms without a second authentication prompt":
+    "native Keyguard dismissal through either FSAA callback or external system unlock disarms without a second prompt":
         "OwnerAuthenticationProof.fromKeyguardDismissSuccess(this@FsaaAlarmActivity)" in fsaa
         and "OwnerAuthenticationCoordinator.complete(this@FsaaAlarmActivity, proof)" in fsaa
         and "fsaa_keyguard_dismissal_blocked_no_secure_credential" in fsaa
         and "keyguard.requestDismissKeyguard" in fsaa
-        and "OwnerAuthenticationProofPolicy.SOURCE_KEYGUARD_DISMISS_SUCCESS" in (APP / "OwnerAuthenticationProof.kt").read_text(encoding="utf-8"),
+        and "completeObservedKeyguardUnlock()" in fsaa
+        and "OwnerAuthenticationProof.fromObservedKeyguardUnlock(this, keyguardObserved)" in fsaa
+        and "OwnerAuthenticationProofPolicy.SOURCE_KEYGUARD_DISMISS_SUCCESS" in (APP / "OwnerAuthenticationProof.kt").read_text(encoding="utf-8")
+        and "OwnerAuthenticationProofPolicy.SOURCE_KEYGUARD_UNLOCK_OBSERVED" in (APP / "OwnerAuthenticationProof.kt").read_text(encoding="utf-8")
+        and "isObservedKeyguardUnlockEligible" in (APP / "OwnerAuthenticationProof.kt").read_text(encoding="utf-8"),
     "ProtectionEngine owns the only ten-second countdown; alarm outputs have no second delay":
         "const val COUNTDOWN_MS = 10_000L" in protection_engine
         and "remainingOutputDelayMs" not in alarm
