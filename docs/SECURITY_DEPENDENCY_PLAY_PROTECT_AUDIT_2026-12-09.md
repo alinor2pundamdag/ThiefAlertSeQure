@@ -31,6 +31,16 @@ Reviewed `app/src/main/AndroidManifest.xml` and `app/src/main/res/xml/device_adm
 
 **Not yet verified:** merged manifest output from a successful build.
 
+## WebView and local alarm presentation
+
+Reviewed `FsaaAlarmActivity.kt` and `assets/fsaa_alarm_dashboard.html`:
+
+- JavaScript, DOM storage, content access, and network loads are disabled.
+- File access is enabled only to load the bundled local HTML from `file:///android_asset/`; cross-file and universal file-URL access are disabled.
+- The WebView client blocks page navigation; no JavaScript bridge is registered.
+- The bundled HTML contains no script tags or external network resources. Its only `http://` text is the standard SVG namespace identifier.
+- The FSAA page is local presentation content, not a remote dashboard or web-hosted command surface.
+
 ## Authentication and evidence
 
 Reviewed `OwnerAuthenticationCrypto.kt`, `OwnerAuthenticationProof.kt`, `CameraEvidenceCapture.kt`, `CameraEvidenceVault.kt`, `LocalEvidenceVault.kt`, `LocalPreferenceCipher.kt`, and `TrustedBluetoothRegistry.kt`:
@@ -102,6 +112,7 @@ Versions read from root Gradle files, wrapper properties, and `app/build.gradle.
 - No Gradle dependency lockfile or `gradle/verification-metadata.xml`.
 - Android CI now resolves and uploads `debugRuntimeClasspath` and `releaseRuntimeClasspath` reports. No current-head workflow has produced those artifacts yet, so the resolved graph is still **NOT VERIFIED**.
 - No SBOM or OSV/CVE scan of the resolved transitive graph.
+- Android CI and release preflight now include a high-confidence hardcoded-secret pattern scan over tracked text files. This is not a scan of Git history or a replacement for provider-side secret scanning, and no current-head run has executed it yet.
 - Dependabot is configured for weekly Gradle and GitHub Actions updates.
 - CodeQL is configured for Java/Kotlin and GitHub Actions with the security-extended query suite; it is not a dependency CVE scanner.
 - The inspected manifest and updater path use GitHub HTTPS for owner-initiated release checks/downloads. A repository-wide network-call inventory remains open; no global no-network/telemetry claim is made.
