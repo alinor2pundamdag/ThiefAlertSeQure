@@ -374,10 +374,13 @@ class MyPermissionsActivity : FragmentActivity() {
             else -> "NOT REQUIRED — automatic lock and available front-camera evidence are OFF"
         }
         val fullscreenStatus = when {
-            !fullScreenSupported -> "NOT REQUIRED — no separate access gate on this Android version"
             !fsaaEnabled -> "NOT REQUIRED — FSAA feature OFF"
-            fullScreen -> "GRANTED"
-            else -> "DENIED — FSAA lock-screen presentation may be restricted"
+            !fullScreen -> "DENIED — Android Full-screen intent access is not granted"
+            alarmChannelImportance == null -> "UNKNOWN — alarm notification channel could not be read"
+            alarmChannelImportance == NotificationManager.IMPORTANCE_NONE -> "DENIED — alarm notification channel is blocked"
+            alarmChannelImportance < NotificationManager.IMPORTANCE_HIGH -> "RESTRICTED — alarm channel is below HIGH; Android will not launch the full-screen intent"
+            !NotificationManagerCompat.from(this).areNotificationsEnabled() -> "RESTRICTED — app notifications are disabled in Android Settings"
+            else -> "READY — Android Full-screen intent and HIGH-channel checks pass; OEM/device launch policy still applies"
         }
         val exactStatus = when {
             !exactSupported -> "UNAVAILABLE — no separate exact-alarm access gate"
@@ -591,7 +594,7 @@ class MyPermissionsActivity : FragmentActivity() {
     }
 
     private fun statusColor(status: String, palette: ThemePalette): Int = when {
-        status.startsWith("GRANTED") -> palette.success
+        status.startsWith("GRANTED") || status.startsWith("READY") -> palette.success
         status.startsWith("DENIED") || status.startsWith("RESTRICTED") -> palette.warning
         status.startsWith("UNAVAILABLE") || status.startsWith("NOT REQUIRED") || status.startsWith("OPTIONAL") -> palette.muted
         else -> palette.primary
