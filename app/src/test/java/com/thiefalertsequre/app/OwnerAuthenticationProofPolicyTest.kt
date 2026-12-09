@@ -49,6 +49,29 @@ class OwnerAuthenticationProofPolicyTest {
         )
     }
 
+    @Test fun acceptsObservedSecureKeyguardUnlockProofWithoutBiometricMac() {
+        assertTrue(
+            OwnerAuthenticationProofPolicy.isValidProofSource(
+                OwnerAuthenticationProofPolicy.SOURCE_KEYGUARD_UNLOCK_OBSERVED, null
+            )
+        )
+    }
+
+    @Test fun rejectsObservedKeyguardUnlockProofWithUnexpectedBiometricMac() {
+        assertFalse(
+            OwnerAuthenticationProofPolicy.isValidProofSource(
+                OwnerAuthenticationProofPolicy.SOURCE_KEYGUARD_UNLOCK_OBSERVED, 32
+            )
+        )
+    }
+
+    @Test fun acceptsOnlyObservedLockedToUnlockedTransitionWithSecureCredential() {
+        assertTrue(OwnerAuthenticationProofPolicy.isObservedKeyguardUnlockEligible(true, false, true))
+        assertFalse(OwnerAuthenticationProofPolicy.isObservedKeyguardUnlockEligible(false, false, true))
+        assertFalse(OwnerAuthenticationProofPolicy.isObservedKeyguardUnlockEligible(true, true, true))
+        assertFalse(OwnerAuthenticationProofPolicy.isObservedKeyguardUnlockEligible(true, false, false))
+    }
+
     @Test fun rejectsUnknownAuthenticationProofSource() {
         assertFalse(OwnerAuthenticationProofPolicy.isValidProofSource("unknown_source", null))
     }
