@@ -68,6 +68,7 @@ class MyPermissionsActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
+        AlarmService.ensureNotificationChannel(this)
         if (intent.getBooleanExtra(EXTRA_START_WIZARD, false)) {
             wizardPrefs.edit().putBoolean(KEY_WIZARD_ACTIVE, true).commit()
         }
