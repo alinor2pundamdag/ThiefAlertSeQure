@@ -193,8 +193,17 @@ class SettingsActivity : FragmentActivity() {
             "Choose whether the original full-screen HTML alarm presentation appears during an active alarm. This setting is independent of automatic device locking, which is managed under SCREEN LOCK & DEVICE ADMIN. Turning FSAA OFF does not disable charger monitoring, the single ten-second unplug grace period, alarm audio, CFA flash, haptics, or owner authentication. Android still controls full-screen notification eligibility.",
             13f, R.color.tas_muted
         ))
+        val notificationManager = getSystemService(android.app.NotificationManager::class.java)
         val fullScreenAccessGranted = Build.VERSION.SDK_INT < 34 ||
-            getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()
+            runCatching { notificationManager.canUseFullScreenIntent() }.getOrDefault(false)
+        val alarmChannelImportance = runCatching {
+            notificationManager.getNotificationChannel(AlarmService.CHANNEL_ID)?.importance
+        }.getOrNull()
+        val appNotificationsEnabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
+        val fsaaRuntimeReady = fullScreenAccessGranted &&
+            appNotificationsEnabled &&
+            alarmChannelImportance != null &&
+            alarmChannelImportance >= android.app.NotificationManager.IMPORTANCE_HIGH
         val fsaaSwitch = Switch(this).apply {
             text = "FSAA lock-screen presentation"
             isChecked = AlarmPresentationSettings.isFsaaEnabled(this@SettingsActivity)
@@ -224,9 +233,11 @@ class SettingsActivity : FragmentActivity() {
         root.addView(space(6))
         val fsaaEnabled = AlarmPresentationSettings.isFsaaEnabled(this)
         val fsaaStateLabel = when {
-            !fsaaEnabled -> "FSAA PRESENTATION: OFF • alarm notification remains available"
-            fullScreenAccessGranted -> "FSAA PRESENTATION: ON • Android access available"
-            else -> "FSAA PRESENTATION: ON • Android full-screen access required"
+            !fsaaEnabled -> "FSAA PRESENTATION: OFF • HTML presentation is disabled; other alarm outputs remain independent"
+            fsaaRuntimeReady -> "FSAA PRESENTATION: ARMED • activates only when the alarm is latched; Android notification gates are ready"
+            !appNotificationsEnabled -> "FSAA PRESENTATION: ON BUT BLOCKED • enable app notifications in Android Settings"
+            !fullScreenAccessGranted -> "FSAA PRESENTATION: ON BUT BLOCKED • grant Full-screen intent access in Android Settings"
+            else -> "FSAA PRESENTATION: ON BUT BLOCKED • set the Anti-theft alarm channel to HIGH importance"
         }
         root.addView(text(fsaaStateLabel, 13f, R.color.tas_primary, true))
         root.addView(space(10))
