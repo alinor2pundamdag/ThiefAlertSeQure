@@ -10,11 +10,11 @@
 | Manifest/component exposure | Source-reviewed | Merged manifest from a successful debug/release build |
 | Authentication and local encryption | Source-reviewed | Runtime and physical-device validation |
 | Updater and installer | Source-reviewed | Extract and verify the signer of the actual APK binary |
-| Direct dependency inventory | Identified | Resolve full debug/release dependency graphs |
-| Transitive CVE/SBOM scan | **NOT VERIFIED** | No current-head Gradle graph, SBOM, or OSV scan |
+| Direct dependency inventory | Identified | Resolve and review generated debug/release lockfiles |
+| Transitive CVE/SBOM scan | **IN PROGRESS** | CI now generates Gradle locks + verification metadata, OSV vulnerability JSON, and CycloneDX 1.6 SBOM; results pending |
 | Play Protect root cause | **NOT VERIFIED** | Exact warning text + exact APK hash/signer required |
-| Current-head build/tests/lint/CodeQL | **NOT VERIFIED** | No current-head Actions run available from the connected GitHub integration |
-| Android/OEM compatibility | **NOT VERIFIED** | Owner physical-device campaign still required; GitHub emulator is disabled |
+| Current-head build/tests/lint/CodeQL | **IN PROGRESS** | Current-head Actions run is executing; no pass is claimed until all jobs complete |
+| Android/OEM compatibility | Source matrix + unit tests updated | Owner physical-device campaign still required; GitHub emulator is disabled |
 | Release readiness | **BLOCKED** | No current-head APK verification or owner acceptance; no merge/release authorized |
 
 ## Manifest and component security
@@ -49,7 +49,7 @@ Reviewed `OwnerAuthenticationCrypto.kt`, `OwnerAuthenticationProof.kt`, `CameraE
 - Proof is ephemeral, boot/elapsed-time bound, and expires after 30 seconds.
 - The app does not read or store PINs, passwords, patterns, biometric templates, or fingerprint images.
 - Device Admin `watch-login` can report failed device-credential/password attempts. Android does not expose a public callback for failed fingerprint/face attempts on the system lock screen. The app can observe failures from its own BiometricPrompt; universal system-lockscreen biometric-failure detection must not be claimed.
-- A successful native `KeyguardManager.requestDismissKeyguard` callback is now accepted as one fresh, boot-bound owner-authentication proof. This prevents a second in-app BiometricPrompt/device-credential prompt after the system lock screen has already authenticated the owner. Swipe-only Keyguard without a configured secure credential is rejected.
+- A successful native `KeyguardManager.requestDismissKeyguard` callback is accepted as a fresh, boot-bound owner-authentication proof. A second path now accepts only an observed locked-to-unlocked Keyguard transition while a secure device credential is configured; this covers owners who unlock directly through Android system UI instead of the FSAA gesture callback. Both paths disarm through the same coordinator, avoiding a second app prompt. Swipe-only Keyguard without a secure credential is rejected.
 - Camera capture runs only from a visible/resumed Activity, not a background camera service.
 - Camera photos and local metadata use Android Keystore-backed AES-GCM; authentication proof uses a separate HMAC key.
 - Failed-auth evidence is now retained in a short-lived queue until an encrypted photo is committed. A temporary camera/lifecycle failure is logged and may be retried while the queue is within its TTL. FSAA checks the queue while its Activity is visible over Keyguard.
@@ -109,14 +109,14 @@ Versions read from root Gradle files, wrapper properties, and `app/build.gradle.
 
 ### Dependency audit gaps
 
-- No Gradle dependency lockfile or `gradle/verification-metadata.xml`.
+- Gradle dependency locking is enabled for app configurations. Android CI and release preflight now resolve debug/release runtime graphs with `--write-locks` and `--write-verification-metadata sha256`, producing `app/gradle.lockfile` and `gradle/verification-metadata.xml`. These generated files are not yet committed; retrieve and review the current-head CI artifact before committing.
 - Android CI and release preflight now statically enforce exact plugin/direct dependency versions, the Gradle wrapper SHA-256 and URL validation, approved repositories, and rejection of dynamic versions, `mavenLocal()`, `jcenter()`, and cleartext Maven URLs. This does not resolve or scan transitive dependencies.
-- Android CI now resolves and uploads `debugRuntimeClasspath` and `releaseRuntimeClasspath` reports. No current-head workflow has produced those artifacts yet, so the resolved graph is still **NOT VERIFIED**.
-- No SBOM or OSV/CVE scan of the resolved transitive graph.
+- Android CI and release preflight now run OSV-Scanner v2.7.1 using a checksum-pinned Linux binary (`fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8`), produce a JSON vulnerability report and CycloneDX 1.6 SBOM, and upload the lock/verification metadata and scan outputs. The current-head scan result remains **PENDING** until the workflow completes.
+- No transitive vulnerability result is claimed yet; a successful current-head scan and review of the generated reports are still required.
 - Android CI and release preflight now include a high-confidence hardcoded-secret pattern scan over tracked text files. This is not a scan of Git history or a replacement for provider-side secret scanning, and no current-head run has executed it yet.
 - Dependabot is configured for weekly Gradle and GitHub Actions updates.
 - CodeQL is configured for Java/Kotlin and GitHub Actions with the security-extended query suite; it is not a dependency CVE scanner.
-- The inspected manifest and updater path use GitHub HTTPS for owner-initiated release checks/downloads. A repository-wide network-call inventory remains open; no global no-network/telemetry claim is made.
+- A targeted source/API inventory across all 101 Kotlin app source files found `HttpURLConnection` only in `AppUpdateManager.kt`; the updater uses HTTPS, GitHub host allowlisting, hash verification, and signer pinning. The only WebView is the bundled FSAA page with JavaScript and network loads disabled. The scan found no app `AccessibilityService`, overlay, SMS, microphone recording, broad package-query, dynamic class-loader, or ad/analytics SDK usage. This is a source-pattern inventory, not proof that every transitive dependency is harmless.
 
 ### Official release-note references
 
@@ -131,14 +131,26 @@ Versions read from root Gradle files, wrapper properties, and `app/build.gradle.
 
 **Decision:** do not bump dependencies blindly without a successful build/regression run. First update the wrapper/toolchain to the minimum required by selected stable libraries, then update AndroidX in a dedicated commit and run JVM tests, lint, debug/release assembly, dependency resolution, and physical auth/camera regressions. Old does not automatically mean vulnerable; this is update debt, not a confirmed CVE finding.
 
+## Targeted source-security review
+
+- `LocalPreferenceCipher` and `CameraEvidenceVault` use Android Keystore AES-GCM with random IVs and purpose-bound authenticated data; evidence files remain in app-private storage and have bounded retention/count/size.
+- `ConfigurationBackup` uses PBKDF2-HMAC-SHA256 with a random salt and bounded iteration range, then AES-GCM; backup passwords are not persisted.
+- `OwnerAuthenticationCrypto` uses an Android Keystore HMAC key gated by per-use strong biometric authentication. Keyguard and device-credential proofs are ephemeral and boot/elapsed-time bound.
+- `AppUpdateManager` is the only HTTP client pattern found in the 101 Kotlin source files. It rejects non-HTTPS, non-GitHub hosts, non-standard ports, credentials, untrusted redirects, wrong package IDs, non-newer versions, hash mismatch, and signer mismatch; Android Package Installer still requires owner confirmation.
+- `RootCapabilityInspector` is the only `ProcessBuilder`/`su` call found. It runs fixed read-only diagnostic commands with bounded execution/output only after explicit root authorization; the privileged diagnostics method now independently rejects calls without a verified root-authorization result. This is a sensitive feature and a possible scanner heuristic, not evidence of malicious behavior.
+- All reviewed `PendingIntent` creation sites use `FLAG_IMMUTABLE`; no mutable PendingIntent requirement was found.
+- Device Admin is limited to `force-lock` and `watch-login`. Optional Device Owner mode is a separate, externally provisioned capability with persisted rollback and readback verification. It can restrict factory reset, adding users, and USB file transfer while active; it does not erase data or reset credentials. Owner recovery remains required.
+- Logs reviewed in the targeted scan record event names/status and exception classes/messages; no credential, biometric template, photo, location, or secret values are intentionally logged.
+- The custom secret scan examines tracked text files in CI. It does not scan Git history, binary artifacts, or provider-side secret exposure.
+
 ## Changes in this PR audit pass
 
 - Removed the unintended post-lock delay. The only countdown remains the existing 10-second ProtectionEngine grace period; the optional device lock and all enabled outputs synchronize immediately when the alarm state latches.
-- Accepted successful native Keyguard dismissal as the single owner-authentication completion event, preventing duplicate authentication after a successful device unlock.
+- Accepted both successful app-requested Keyguard dismissal and an observed secure locked-to-unlocked system Keyguard transition as native owner-authentication proofs, preventing a duplicate app prompt after system authentication.
 - Added a single owner-controlled primary alarm sound ON/OFF switch. It gates primary audio; secondary alert, FSAA, CFA flash, and haptics remain independent. Volume enforcement/restoration follows the effective audio toggles.
 - Added an active-alarm partial wake lock only while at least one owner-enabled output is active.
 - Made full-screen access readiness conditional on owner-enabled FSAA and cancel stale FSAA notification/activity when FSAA is turned OFF.
-- Added Settings → My Permissions, live status refresh, exact settings destinations, a sequential first-run wizard, optional camera/Bluetooth steps only when those features are enabled, and NOT VERIFIABLE statuses for Play Protect/OEM controls.
+- Centralized runtime permission and special-access requests in Settings → My Permissions. Protect, Settings, Setup Status, Bluetooth, camera/location feature screens, and the updater now route there instead of duplicating permission dialogs or system-access destinations. My Permissions groups items by alarm/notification, authentication, evidence/connectivity, background/install, and platform limitations.
 - Retained failed-auth evidence until encrypted photo save succeeds; FSAA checks pending evidence while visible over Keyguard.
 - Made async evidence metadata queue failures observable.
 - Removed the GitHub Android emulator workflow and emulator-specific runner scripts. Added a read-only physical-device smoke suite that explicitly skips emulator fingerprints and never changes owner settings, permissions, volume, or services. CI and release preflight do not invoke instrumentation/emulator tasks.
@@ -146,10 +158,10 @@ Versions read from root Gradle files, wrapper properties, and `app/build.gradle.
 ## Acceptance gates still open
 
 1. Run JVM tests, lint, debug/release assembly, release identity, navigation/manifest/security contract checks on the latest PR head.
-2. Generate resolved Gradle dependency graphs and run a dependency vulnerability/SBOM scan; add lock/verification metadata after validating the graph.
+2. Complete current-head Gradle lock/verification metadata generation, OSV scan, CycloneDX SBOM, review every direct/transitive dependency and license, and commit the verified lock/metadata artifacts.
 3. Verify actual APK certificate, package ID, version code/name, SHA-256, merged manifest, and APK contents.
 4. Obtain exact Play Protect warning text/screenshot and correlate it with the APK hash/signer.
-5. Owner physical-device test: Android credential/biometric paths, failed-auth camera evidence, FSAA HTML/max brightness, immediate audio/flash/haptics, lock behavior, permission revocation, reboot, and representative OEM families.
+5. Owner physical-device test: app-requested and externally observed Android Keyguard unlock, biometric/device-credential paths, failed-auth camera evidence, FSAA HTML/max brightness, immediate audio/flash/haptics, lock behavior, permission revocation, reboot, and representative OEM families.
 6. Owner acceptance before any merge, tag, or production release.
 
 **No Android 16 emulator is part of this plan. No current-head build, binary signature verification, physical-device test, or release is claimed complete.**
