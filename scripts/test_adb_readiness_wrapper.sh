@@ -48,10 +48,16 @@ case "$command" in
     "shell settings put global transition_animation_scale 0.0"|\
     "shell settings put global animator_duration_scale 0.0"|\
     "shell settings put secure spell_checker_enabled 0")
-        if [[ "${FAKE_ADB_SETTINGS_PUT_FAIL:-0}" == "1" ]]; then
-            echo "Simulated settings write failure" >&2
-            exit 1
-        fi
+        case "${FAKE_ADB_SETTINGS_PUT_FAIL:-0}" in
+            missing-service)
+                echo "cmd: Can't find service: settings" >&2
+                exit 1
+                ;;
+            1)
+                echo "Simulated settings write failure" >&2
+                exit 1
+                ;;
+        esac
         exit 0
         ;;
     "shell getprop sys.boot_completed")
@@ -139,7 +145,20 @@ FAKE_ADB_SETTINGS_SERVICE_STATUS='found' \
     "$wrapper" -s emulator-5554 shell settings put global window_animation_scale 0.0
 grep -Fq "shell settings put global window_animation_scale 0.0" "$FAKE_ADB_CALL_LOG"
 
-# Once readiness is confirmed, a real settings-write failure must still fail CI.
+# If SettingsProvider disappears between the positive service probe and
+# the optional write, skip only that known infrastructure condition and cache it.
+settings_marker="$wrapper.thiefalert-real.thiefalert-settings-unavailable"
+rm -f "$settings_marker"
+: > "$FAKE_ADB_CALL_LOG"
+FAKE_ADB_SETTINGS_SERVICE_STATUS='found' \
+    FAKE_ADB_SETTINGS_PUT_FAIL=missing-service \
+    "$wrapper" -s emulator-5554 shell settings put global window_animation_scale 0.0 \
+    > "$tmp_dir/settings-race.log" 2>&1
+grep -Fq "SettingsProvider became unavailable during the write" "$tmp_dir/settings-race.log"
+[[ "$(grep -c 'shell settings put global window_animation_scale 0.0' "$FAKE_ADB_CALL_LOG")" == 1 ]]
+
+# An unrelated settings-write failure remains fatal and is attempted only once.
+rm -f "$settings_marker"
 : > "$FAKE_ADB_CALL_LOG"
 if FAKE_ADB_SETTINGS_SERVICE_STATUS='found' \
     FAKE_ADB_SETTINGS_PUT_FAIL=1 \
@@ -148,7 +167,7 @@ if FAKE_ADB_SETTINGS_SERVICE_STATUS='found' \
     echo "ADB wrapper incorrectly swallowed a real SettingsProvider write failure." >&2
     exit 1
 fi
-[[ "$(grep -c 'shell settings put global window_animation_scale 0.0' "$FAKE_ADB_CALL_LOG")" == 12 ]]
+[[ "$(grep -c 'shell settings put global window_animation_scale 0.0' "$FAKE_ADB_CALL_LOG")" == 1 ]]
 
 bash -n "$repo_root/.github/scripts/prepare-adb-readiness-wrapper.sh"
 bash -n "$repo_root/.github/scripts/run-android-instrumentation.sh"
