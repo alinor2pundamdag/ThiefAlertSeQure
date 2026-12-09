@@ -454,39 +454,6 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun requestDeviceAdministrator() {
-        val manager = getSystemService(DevicePolicyManager::class.java)
-        val component = ComponentName(this, ThiefAlertAdminReceiver::class.java)
-        if (manager.isAdminActive(component)) {
-            details.text = if (AlarmPresentationSettings.isAutomaticScreenLockEnabled(this)) {
-                "Device Admin is active and automatic screen locking is ON."
-            } else {
-                "Device Admin is active, but automatic screen locking is OFF in app settings."
-            }
-            render()
-            return
-        }
-        val request = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, component)
-            putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Allow ThiefAlertSeQure to lock the phone when its anti-theft alarm is triggered. Android still controls the PIN, pattern, password and biometric verification.")
-        }
-        AndroidDeviceCompatibility.open(this, request, Intent(Settings.ACTION_SECURITY_SETTINGS))
-    }
-
-    private fun requestFullScreenIntentAccess() {
-        if (Build.VERSION.SDK_INT < 34) return
-        val manager = getSystemService(NotificationManager::class.java)
-        if (manager.canUseFullScreenIntent()) {
-            details.text = "Full-screen alarm access is already enabled."
-            return
-        }
-        AndroidDeviceCompatibility.open(
-            this,
-            Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")),
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-        )
-    }
-
     private fun launchAutomaticOwnerAuthenticationIfNeeded() {
         if (autoAuthenticationRequested || !::status.isInitialized) return
         if (ProtectionStore(this).read().mode != ProtectionMode.ALARM_TRIGGERED) {
@@ -633,63 +600,6 @@ class MainActivity : FragmentActivity() {
         } else if (!enabled || state.mode == ProtectionMode.DISARMED || state.mode == ProtectionMode.ALARM_TRIGGERED) {
             stopService(Intent(this, ProtectionMonitorService::class.java))
         }
-    }
-
-    private fun requestExactAlarmAccess() {
-        if (Build.VERSION.SDK_INT >= 31) {
-            val alarmManager = getSystemService(AlarmManager::class.java)
-            if (!alarmManager.canScheduleExactAlarms()) {
-                AndroidDeviceCompatibility.open(
-                    this,
-                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")),
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
-                )
-            } else {
-                details.text = "Precise alarm scheduling access is already enabled."
-            }
-        } else {
-            details.text = "Exact alarm access is not a separate permission on this Android version."
-        }
-    }
-
-    private fun openAlarmNotificationSettings() {
-        if (Build.VERSION.SDK_INT >= 26) {
-            AndroidDeviceCompatibility.open(
-                this,
-                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
-                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-                    putExtra(Settings.EXTRA_CHANNEL_ID, AlarmService.CHANNEL_ID)
-                },
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-            )
-        } else openAppSettings()
-    }
-
-    private fun openDeviceSecuritySettings() {
-        AndroidDeviceCompatibility.open(this, Intent(Settings.ACTION_SECURITY_SETTINGS), Intent(Settings.ACTION_SETTINGS))
-    }
-
-    private fun openDndSettings() {
-        AndroidDeviceCompatibility.open(
-            this,
-            Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS),
-            Intent(Settings.ACTION_SOUND_SETTINGS),
-            Intent(Settings.ACTION_SETTINGS)
-        )
-    }
-
-    private fun openBatteryOptimizationSettings() {
-        val power = getSystemService(PowerManager::class.java)
-        if (Build.VERSION.SDK_INT >= 23 && power.isIgnoringBatteryOptimizations(packageName)) {
-            details.text = "Battery optimization is already unrestricted for ThiefAlertSeQure."
-            return
-        }
-        AndroidDeviceCompatibility.open(
-            this,
-            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-                .setData(Uri.parse("package:$packageName")),
-            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-        )
     }
 
     private fun androidVersionGuide(): String {
