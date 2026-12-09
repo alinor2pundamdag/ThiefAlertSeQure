@@ -163,7 +163,10 @@ def main():
         "total_locked_coordinates": len(records),
         "runtime_locked_coordinates": len(runtime),
         "runtime_configurations": sorted(RUNTIME_CONFIGS),
-        "license_declared": sum(item["license_status"] == "LICENSES_DECLARED" for item in results),
+        "license_metadata_available": sum(
+            item["license_status"] in ("LICENSES_DECLARED", "LICENSES_INHERITED_FROM_PARENT_POM")
+            for item in results
+        ),
         "license_metadata_missing_or_unreadable": sum(item["license_status"] != "LICENSES_DECLARED" for item in results),
         "runtime_license_metadata_missing": runtime_missing,
         "runtime_license_metadata_complete": not runtime_missing,
