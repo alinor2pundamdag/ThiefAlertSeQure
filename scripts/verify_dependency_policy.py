@@ -57,8 +57,13 @@ if not re.search(r"dependencyLocking\\s*\\{[^}]*lockAllConfigurations\\(\\)", ap
     errors.append("app/build.gradle.kts must lock resolved direct and transitive dependency configurations")
 for workflow_name in (".github/workflows/android.yml", ".github/workflows/release.yml"):
     workflow = read(ROOT / workflow_name)
-    if "--write-locks" not in workflow or "app/gradle.lockfile" not in workflow:
-        errors.append(f"{workflow_name} must generate and preserve the resolved Gradle dependency lockfile")
+    if (
+        "--write-locks" not in workflow
+        or "app/gradle.lockfile" not in workflow
+        or "--write-verification-metadata sha256" not in workflow
+        or "gradle/verification-metadata.xml" not in workflow
+    ):
+        errors.append(f"{workflow_name} must generate and preserve resolved Gradle locks and artifact verification metadata")
     if "osv-scanner" not in workflow or "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8" not in workflow:
         errors.append(f"{workflow_name} must install the pinned, checksum-verified OSV-Scanner binary")
     if "osv-vulnerabilities.json" not in workflow or "cyclonedx-1-6" not in workflow:
