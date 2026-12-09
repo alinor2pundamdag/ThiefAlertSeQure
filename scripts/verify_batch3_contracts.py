@@ -111,7 +111,6 @@ checks = {
         and "setOnlyAlertOnce(!launchFsaa)" in alarm
         and ".setSilent(launchFsaa)" in alarm
         and "fsaa_full_screen_intent_preflight" in alarm
-        and "fsaa_full_screen_intent_preflight" in alarm
         and alarm.index("lockDeviceIfAdminEnabled(alarmStartedAt)") < alarm.index("startAlarmOutputsImmediately()", alarm.index("lockDeviceIfAdminEnabled(alarmStartedAt)"))
         and "loadDataWithBaseURL(" in fsaa
         and "FLAG_KEEP_SCREEN_ON" in fsaa
