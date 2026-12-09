@@ -220,18 +220,14 @@ class SettingsActivity : FragmentActivity() {
         root.addView(backgroundHeading)
         root.addView(space(8))
         root.addView(text(
-            AndroidDeviceCompatibility.backgroundSettingsGuide(Build.MANUFACTURER, Build.BRAND),
+            "OEM auto-start, background execution, and battery-optimization controls are centralized in My Permissions with manufacturer-specific guidance and a single Android Settings destination.",
             13f, R.color.tas_muted
         ))
-        root.addView(space(10))
-        renderAppLaunchManagementSection()
-        addSystemSettingAction(
-            "Open app battery/background settings",
-            "Background and auto-start controls",
-            AndroidDeviceCompatibility.backgroundSettingsGuide(Build.MANUFACTURER, Build.BRAND)
-        ) { openAppBatterySettings() }
-        addSystemSettingAction("Battery optimization — allow unrestricted", "Battery optimization", "Choose Unrestricted / Don't optimize for ThiefAlertSeQure if offered. Android 8–10 generally expose the battery-optimization list; Android 11+ may also show per-app battery controls. OEM battery managers can add separate auto-start/background controls. This reduces Doze restrictions but cannot prevent Force stop or guarantee the OEM keeps every process alive.") { requestIgnoreBatteryOptimization() }
-        addSystemSettingAction("Lock app in Recent apps — instructions", "Recent-app lock", "Open Recents, find ThiefAlertSeQure, then use the app-card menu or manufacturer-specific swipe gesture to choose Lock / Keep open if available. This is an OEM convenience feature, not a security guarantee.") { showRecentAppsTutorial() }
+        root.addView(space(8))
+        addSystemSettingAction("Open My Permissions • background reliability", "OEM and battery controls",
+            AndroidDeviceCompatibility.backgroundSettingsGuide(Build.MANUFACTURER, Build.BRAND)) {
+            startActivity(Intent(this, MyPermissionsActivity::class.java))
+        }
         root.addView(space(22))
 
         val alarmPresentationHeading = text("ALARM PRESENTATION", 11f, R.color.tas_primary, true)
