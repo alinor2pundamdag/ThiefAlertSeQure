@@ -136,7 +136,13 @@ object RootCapabilityInspector {
      * Read-only root diagnostics. Call only after ROOT_AUTHORIZED.
      * Never changes controller configuration, power, pairing, or system properties.
      */
-    fun collectBluetoothDiagnostics(timeoutSeconds: Long = ROOT_COMMAND_TIMEOUT_SECONDS): String {
+    fun collectBluetoothDiagnostics(
+        authorization: Report,
+        timeoutSeconds: Long = ROOT_COMMAND_TIMEOUT_SECONDS
+    ): String {
+        if (!authorization.isRootAuthorized) {
+            return "Root authorization was not verified for this diagnostic request; no su command was executed."
+        }
         val suExecutable = findSuExecutable()
             ?: return "No executable su binary was found at a verified absolute path."
         val command = "dumpsys bluetooth_manager; echo '\\n--- Bluetooth system properties ---'; getprop | grep -i bluetooth; echo '\\n--- Bluetooth sysfs devices ---'; ls -la /sys/class/bluetooth 2>/dev/null"
