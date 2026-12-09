@@ -222,6 +222,7 @@ class AlarmService : Service() {
                         this, "fsaa_full_screen_notification_published",
                         "Full-screen alarm notification posted immediately at alarm activation"
                     )
+                    scheduleFsaaLaunchWatchdog(state.changedAtEpochMs)
                 }.onFailure {
                     LocalTamperHistory.record(
                         this, "fsaa_full_screen_notification_failed",
@@ -264,6 +265,49 @@ class AlarmService : Service() {
             this, "fsaa_alarm_outputs_started",
             "All owner-enabled FSAA, primary/secondary audio, CFA flash, and haptic outputs were synchronized immediately; disabled outputs remained off"
         )
+    }
+
+    /**
+     * Distinguish a posted Full-Screen Intent from an Activity launch actually
+     * received by the app. Only flag a miss while Android is locked or the
+     * display is off, where FSI is expected to launch rather than show a HUN.
+     */
+    private fun scheduleFsaaLaunchWatchdog(alarmStartedAt: Long) {
+        volumeHandler.postDelayed({
+            val current = ProtectionStore(this).read()
+            if (current.mode != ProtectionMode.ALARM_TRIGGERED ||
+                current.changedAtEpochMs != alarmStartedAt ||
+                !AlarmPresentationSettings.isFsaaEnabled(this)
+            ) return@postDelayed
+
+            val keyguardLocked = runCatching {
+                getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+            }.getOrDefault(false)
+            val displayInteractive = runCatching {
+                getSystemService(PowerManager::class.java).isInteractive
+            }.getOrDefault(true)
+            if (!keyguardLocked && displayInteractive) return@postDelayed
+
+            val observedAlarmAt = getSharedPreferences(
+                FsaaAlarmActivity.DIAGNOSTICS_PREFS, MODE_PRIVATE
+            ).getLong(FsaaAlarmActivity.KEY_LAST_LAUNCH_ALARM_AT, 0L)
+            if (observedAlarmAt != alarmStartedAt) {
+                val notificationManager = getSystemService(NotificationManager::class.java)
+                val fullScreenAccess = Build.VERSION.SDK_INT < 34 ||
+                    runCatching { notificationManager.canUseFullScreenIntent() }.getOrDefault(false)
+                val channelImportance = runCatching {
+                    notificationManager.getNotificationChannel(channelId)?.importance
+                }.getOrNull()
+                LocalTamperHistory.record(
+                    this,
+                    "fsaa_activity_launch_not_observed",
+                    "Android did not deliver FSAA Activity within 4 seconds while keyguardLocked=" +
+                        keyguardLocked + "; displayInteractive=" + displayInteractive +
+                        "; fullScreenAccess=" + fullScreenAccess +
+                        "; alarmChannelImportance=" + (channelImportance?.toString() ?: "unknown")
+                )
+            }
+        }, FSAA_LAUNCH_WATCHDOG_DELAY_MS)
     }
 
     /**
@@ -836,6 +880,7 @@ class AlarmService : Service() {
         const val ACTION_REFRESH_FLASH = "com.thiefalertsequre.REFRESH_ALARM_FLASH"
         const val ACTION_REFRESH_OUTPUTS = "com.thiefalertsequre.REFRESH_ALARM_OUTPUTS"
         private const val VOLUME_ENFORCEMENT_INTERVAL_MS = 500L
+        private const val FSAA_LAUNCH_WATCHDOG_DELAY_MS = 4_000L
         private const val KEY_LOCK_REQUESTED_FOR_ALARM_AT = "lock_requested_for_alarm_started_at"
     }
 }
