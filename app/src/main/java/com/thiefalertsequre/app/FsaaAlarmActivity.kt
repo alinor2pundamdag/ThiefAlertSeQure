@@ -96,7 +96,7 @@ class FsaaAlarmActivity : Activity() {
         LocalTamperHistory.record(
             this,
             "fsaa_presentation_shown",
-            "Full-screen HTML FSAA dashboard shown after the post-lock countdown; presentation remains active until owner authentication"
+            "Full-screen HTML FSAA dashboard shown immediately at alarm activation; presentation remains active until owner authentication"
         )
     }
 
