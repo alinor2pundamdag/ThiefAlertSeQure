@@ -32,4 +32,24 @@ class OwnerAuthenticationProofPolicyTest {
     @Test fun allowsFreshProofWhenBothBootIdentitiesAreUnavailable() {
         assertTrue(OwnerAuthenticationProofPolicy.isFresh(10_000L, 20_000L, -1, -1))
     }
+
+    @Test fun acceptsNativeKeyguardDismissalProofWithoutBiometricMac() {
+        assertTrue(
+            OwnerAuthenticationProofPolicy.isValidProofSource(
+                OwnerAuthenticationProofPolicy.SOURCE_KEYGUARD_DISMISS_SUCCESS, null
+            )
+        )
+    }
+
+    @Test fun rejectsKeyguardDismissalProofWithUnexpectedBiometricMac() {
+        assertFalse(
+            OwnerAuthenticationProofPolicy.isValidProofSource(
+                OwnerAuthenticationProofPolicy.SOURCE_KEYGUARD_DISMISS_SUCCESS, 32
+            )
+        )
+    }
+
+    @Test fun rejectsUnknownAuthenticationProofSource() {
+        assertFalse(OwnerAuthenticationProofPolicy.isValidProofSource("unknown_source", null))
+    }
 }
