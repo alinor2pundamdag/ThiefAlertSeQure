@@ -203,10 +203,26 @@ class AlarmService : Service() {
         if (AlarmPresentationSettings.isFsaaEnabled(this) &&
             fsaaIntentPublishedForAlarmAt != state.changedAtEpochMs
         ) {
-            fsaaIntentPublishedForAlarmAt = state.changedAtEpochMs
-            // Publish the full-screen activity only when the post-lock countdown
-            // expires, so HTML, sound, and CFA begin together.
-            startForeground(NOTIFICATION_ID, notification(launchFsaa = true))
+            // A full-screen intent is dispatched when Android posts a new
+            // qualifying notification. Updating the existing foreground-service
+            // notification is not a reliable launch signal on Android 13–16.
+            // Keep the ongoing FGS notification untouched and publish a distinct
+            // alarm notification at the countdown deadline. Failure to present
+            // FSAA must never block audio, flash, or haptics.
+            runCatching {
+                getSystemService(NotificationManager::class.java)
+                    .notify(FSAA_NOTIFICATION_ID, notification(launchFsaa = true))
+                fsaaIntentPublishedForAlarmAt = state.changedAtEpochMs
+                LocalTamperHistory.record(
+                    this, "fsaa_full_screen_notification_published",
+                    "Separate full-screen alarm notification posted after the post-lock countdown"
+                )
+            }.onFailure {
+                LocalTamperHistory.record(
+                    this, "fsaa_full_screen_notification_failed",
+                    it.javaClass.simpleName + ": " + it.message
+                )
+            }
         }
         if (player == null && toneController == null) startAlarmAudio()
         syncAlarmFlash()
@@ -591,6 +607,14 @@ class AlarmService : Service() {
 
     private fun stopAlarm() {
         volumeHandler.removeCallbacks(alarmOutputsRunnable)
+        runCatching {
+            getSystemService(NotificationManager::class.java).cancel(FSAA_NOTIFICATION_ID)
+        }.onFailure {
+            LocalTamperHistory.record(
+                this, "fsaa_notification_cancel_failed",
+                it.javaClass.simpleName + ": " + it.message
+            )
+        }
         releaseCountdownWakeLock()
         stopSecondaryAlarm()
         flashController?.stop()
@@ -661,6 +685,7 @@ class AlarmService : Service() {
         }
 
         private const val NOTIFICATION_ID = 42
+        private const val FSAA_NOTIFICATION_ID = 43
         const val CHANNEL_ID = "anti_theft_alarm"
         const val ACTION_START = "com.thiefalertsequre.START"
         const val ACTION_STOP_IF_AUTHENTICATED = "com.thiefalertsequre.STOP_AUTH"
