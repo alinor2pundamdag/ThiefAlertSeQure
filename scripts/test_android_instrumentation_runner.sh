@@ -77,6 +77,11 @@ if [[ "$*" == *":app:installRelease"* ]]; then
     echo "Failure calling service package: Broken pipe (32)"
     exit 1
   fi
+  if [[ "${FAKE_GRADLE_FRAMEWORK_INSTALL:-0}" == "1" && "$attempt" -eq 1 ]]; then
+    echo "java.lang.NullPointerException: PackageManagerInternal.freeStorage returned null"
+    echo "at com.android.server.StorageManagerService.allocateBytes(StorageManagerService.java:4274)"
+    exit 1
+  fi
   # Simulate a successful Gradle task followed by transient PackageManager
   # loss: the first install is not visible to pm list packages. A separate
   # mode keeps the package invisible to verify the retry limit is enforced.
@@ -178,4 +183,24 @@ grep -Fq 'reconnect offline' "$hang_state/adb.log"
 grep -Fxq 'reboot' "$hang_state/adb.log"
 
 echo 'Android instrumentation runner also verified recovery from a hung ADB reconnect command.'
+# Android 17 preview can expose PackageManager, then crash in StorageManagerService
+# during PackageInstaller install-write. This is a bounded emulator setup failure.
+framework_state="$tmp_dir/state-framework-package-install"
+mkdir -p "$framework_state"
+(
+  cd "$project"
+  PATH="$bin_dir:$PATH" \
+  ANDROID_API_LEVEL=37 \
+  RUNNER_TEMP="$tmp_dir/runner-framework-install" \
+  GITHUB_SHA=runner-harness-framework-package-install \
+  FAKE_ADB_LOG="$framework_state/adb.log" \
+  FAKE_ADB_STATE_DIR="$framework_state" \
+  FAKE_GRADLE_FRAMEWORK_INSTALL=1 \
+    bash .github/scripts/run-android-instrumentation.sh
+)
+[[ "$(cat "$framework_state/install-attempts")" == 2 ]]
+[[ "$(cat "$framework_state/instrumentation-runs")" == 1 ]]
+grep -Fxq 'reboot' "$framework_state/adb.log"
+echo 'Android instrumentation runner verified bounded recovery from PackageInstaller framework NPE.'
+
 
