@@ -82,15 +82,21 @@ internal data class A2BluetoothEventReceipt(
     val eventElapsedRealtimeMs: Long,
     val eventUptimeMs: Long,
     val bootCount: Int,
-    val eventElapsedRealtimeNanos: Long
+    val eventElapsedRealtimeNanos: Long,
+    /** Controlled test seam; production callers retain the fixed eight-second policy. */
+    val gracePeriodMs: Long = ProtectionMonitorService.BLUETOOTH_DISCONNECT_GRACE_MS
 ) {
     companion object {
-        fun capture(context: Context): A2BluetoothEventReceipt = A2BluetoothEventReceipt(
+        fun capture(
+            context: Context,
+            gracePeriodMs: Long = ProtectionMonitorService.BLUETOOTH_DISCONNECT_GRACE_MS
+        ): A2BluetoothEventReceipt = A2BluetoothEventReceipt(
             eventEpochMs = System.currentTimeMillis(),
             eventElapsedRealtimeMs = SystemClock.elapsedRealtime(),
             eventUptimeMs = SystemClock.uptimeMillis(),
             bootCount = runCatching { ProtectionClock.bootCount(context.applicationContext) }.getOrDefault(-1),
-            eventElapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
+            eventElapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos(),
+            gracePeriodMs = gracePeriodMs
         )
     }
 }
@@ -211,7 +217,8 @@ internal object A2BluetoothAclEventProcessor {
                     eventElapsedRealtimeMs = receipt.eventElapsedRealtimeMs,
                     bootCount = receipt.bootCount,
                     monitorRevision = TrustedBluetoothRegistry.revision(prefs),
-                    deviceRevision = TrustedBluetoothRegistry.deviceRevision(prefs, address)
+                    deviceRevision = TrustedBluetoothRegistry.deviceRevision(prefs, address),
+                    gracePeriodMs = receipt.gracePeriodMs
                 )
                 if (A2DisconnectScheduler.schedule(app, pending)) {
                     LocalTamperHistory.record(
