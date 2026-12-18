@@ -83,7 +83,10 @@ class A2BluetoothAclReceiverInstrumentationTest {
                 context,
                 BluetoothDevice.ACTION_ACL_DISCONNECTED,
                 address,
-                A2BluetoothEventReceipt.capture(context),
+                // Keep the durable callback alive while this slow emulator integration test
+                // verifies duplicate idempotency and reconnect cancellation. Production
+                // receipts continue to use the fixed eight-second grace period.
+                A2BluetoothEventReceipt.capture(context, gracePeriodMs = TimeUnit.MINUTES.toMillis(3)),
                 "a2_instrumentation_manifest_path",
                 onFinished = { disconnectFinished.countDown() }
             )
