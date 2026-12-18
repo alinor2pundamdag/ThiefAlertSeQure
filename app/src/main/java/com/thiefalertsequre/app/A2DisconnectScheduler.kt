@@ -23,12 +23,12 @@ internal object A2DisconnectScheduler {
         val eventElapsedRealtimeMs: Long,
         val bootCount: Int,
         val monitorRevision: Long,
-        val deviceRevision: Long
+        val deviceRevision: Long,
+        /** Defaults to the fixed production grace; only a controlled test receipt overrides it. */
+        val gracePeriodMs: Long = ProtectionMonitorService.BLUETOOTH_DISCONNECT_GRACE_MS
     ) {
         val deadlineElapsedRealtimeMs: Long
-            get() = A2DisconnectPolicy.graceDeadlineUptimeMs(
-                eventElapsedRealtimeMs, ProtectionMonitorService.BLUETOOTH_DISCONNECT_GRACE_MS
-            )
+            get() = A2DisconnectPolicy.graceDeadlineUptimeMs(eventElapsedRealtimeMs, gracePeriodMs)
     }
 
     fun schedule(context: Context, pending: Pending): Boolean = A2DisconnectStateLock.withLock {
